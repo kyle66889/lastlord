@@ -6,7 +6,8 @@ using V=UnityEngine.Vector2;
 public partial class Frontier {
     enum ScreenMode {Home,Play,Pause}
     ScreenMode mode;
-    float H,scale,top,bottom,speed=1,notice;
+    float H,scale,top,bottom,speed=1,notice,chime;
+    readonly System.Collections.Generic.HashSet<int> held=new System.Collections.Generic.HashSet<int>();
     int stick=-99,rank,tip;
     V origin,motion;
     bool settled,stickMoved,sound=true;
@@ -17,9 +18,9 @@ public partial class Frontier {
     readonly string[] posts={"箭塔","火炮","冰塔","火焰塔"};
     readonly string[] tips={
         "拖动屏幕移动射手，她会自动射击射程内最近的敌人",
-        "矿石够时地上会出现虚线框，站上去停一下就能建塔",
-        "站到矿车旁边自动采矿，越远的矿产得越多",
-        "敌人扎堆时点右下角头像，释放齐射"
+        "矿点会定时弹出矿石，走过去就能捡起来背在身上",
+        "背着矿石走到虚线框上，就能选择要建的塔",
+        "击败敌人会掉落矿石，敌人扎堆时点右下角放齐射"
     };
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot(){
@@ -50,7 +51,7 @@ public partial class Frontier {
         game.shot=(a,b,k)=>Effect(a,b,k);
         game.burst=(p,k)=>Effect(p,p,k,true);
         ResetTouch();fx=0;System.Array.Clear(effects,0,effects.Length);System.Array.Clear(arrows,0,arrows.Length);
-        mode=ScreenMode.Play;settled=false;speed=1;tip=0;notice=0;turn=game.face;
+        mode=ScreenMode.Play;settled=false;speed=1;tip=0;notice=0;
         Follow(0,true);
     }
     void ResetTouch(){stick=-99;motion=V.zero;}
@@ -76,7 +77,12 @@ public partial class Frontier {
         if(Input.touchCount>0){
             for(int i=0;i<Input.touchCount;i++){
                 var t=Input.GetTouch(i);
-                Handle(t.fingerId,t.position,t.phase==TouchPhase.Began,t.phase==TouchPhase.Ended,t.phase==TouchPhase.Canceled);
+                // A quick tap can begin and end inside one slow frame; Unity then only reports
+                // the end, so a finger that ends without ever beginning counts as a tap.
+                bool began=t.phase==TouchPhase.Began,ended=t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled;
+                if(began)held.Add(t.fingerId);
+                if(ended&&!held.Remove(t.fingerId)){Handle(t.fingerId,t.position,true,false,false);if(stick==t.fingerId)ResetTouch();continue;}
+                Handle(t.fingerId,t.position,began,t.phase==TouchPhase.Ended,t.phase==TouchPhase.Canceled);
             }
         }else if(Input.GetMouseButton(0)||Input.GetMouseButtonUp(0)){
             Handle(-1,Input.mousePosition,Input.GetMouseButtonDown(0),Input.GetMouseButtonUp(0),false);
@@ -86,14 +92,16 @@ public partial class Frontier {
             if(Input.GetKeyDown(KeyCode.Space))Volley();
             int old=game.gate,ore=(int)(game.ore/10),wave=game.wave;
             int[] levels=new int[4];for(int i=0;i<4;i++)levels[i]=game.towers[i].level;
+            int picked=game.picked;
             int ticks=CeilToInt(dt*speed*45);
             for(int i=0;i<ticks;i++)game.Step(dt*speed/ticks,motion);
-            for(int i=0;i<4;i++)if(game.towers[i].level>levels[i]){
-                Play(2);Say(levels[i]==0?posts[i]+"建造完成":posts[i]+"升到 "+game.towers[i].level+" 级");
+            for(int i=0;i<4;i++)if(game.towers[i].level>levels[i]&&levels[i]>0){
+                Play(2);Say(posts[game.towers[i].kind]+"升到 "+game.towers[i].level+" 级");
             }
+            chime-=dt;
+            if(game.picked>picked&&chime<=0){Play(2);chime=.15f;}
             if(game.gate>old){Play(2);Say("城门已修复");}
             else if(game.gate<old)Play(3);
-            if((int)(game.ore/10)>ore)Play(2);
             if(wave!=game.wave){
                 Play(1);Say(game.wave==10?"最后一波  ·  食人魔首领出洞":game.wave==5?"第五波  ·  兽人精英来袭":game.wave==2?"狼骑兵会打断采矿，先射倒它们":"第 "+game.wave+" 波来袭");
             }
@@ -124,7 +132,15 @@ public partial class Frontier {
     Rect ReadyButton=>new Rect(230,top+104,260,54);
     V SkillButton=>new V(636,bottom-104);
     const float SkillRadius=64;
-    V GateBar=>OnScreen(new V(ArtW/2,1345));
+    V CastleTop=>Pixel(Siege.Gate,2.5f);
+    // Build menu: shown while the hero stands on an empty site.
+    bool Menu=>Active&&game.Empty(game.Near());
+    Rect BuildCard(int k)=>new Rect(22+k*170,bottom-392,158,178);
+    readonly string[] perks={"射速快 · 单体","高伤 · 范围","减速敌人","灼烧 · 小范围"};
+    void Choose(int kind){
+        if(game.Build(kind)){Play(2);Say(posts[kind]+"建造完成");}
+        else {Play(3);Say("矿石不足，先去捡矿石");}
+    }
     void Handle(int id,V px,bool down,bool up,bool cancel){
         V p=new V(px.x/scale,H-px.y/scale);
         bool In(float x,float y,float w,float h)=>new Rect(x,y,w,h).Contains(p);
@@ -158,6 +174,7 @@ public partial class Frontier {
             if(PauseButton.Contains(p)){mode=ScreenMode.Pause;ResetTouch();return;}
             if(SpeedButton.Contains(p)){speed=3-speed;Play(0);return;}
             if(V.Distance(p,SkillButton)<SkillRadius+8){Volley();return;}
+            if(Menu)for(int k=0;k<4;k++)if(BuildCard(k).Contains(p)){Choose(k);return;}
             if(game.phase==Siege.Phase.Ready&&ReadyButton.Contains(p)){game.wait=0;return;}
             if(stick==-99){origin=p;stick=id;stickMoved=false;}
         }

@@ -8,17 +8,30 @@ public sealed class Siege {
     public class Foe {
         public V p;
         public int type, lane;
-        public float life, max, slow, fire, hit, speed, offset, dist;
+        public float life, max, slow, fire, hit, speed, offset, dist, bite, attack;
     }
     public class Post {
         public V p;
         public int level, kind;
         public float timer;
-        // Level 0 is an empty build site, as in the Kingshot-style build markers.
-        public int Cost => level==0?40:level*50+30;
+        // Level 0 is an empty build site; the player picks the kind when building there.
+        public int Cost => level==0?Cheapest:level*50+30;
         public Post(int k,float x,float z){kind=k;p=new V(x,z);}
     }
-    public static readonly V Gate=new V(0,-8);
+    // The castle: a building on the field. Enemies that reach it crowd round and hack at it.
+    public static readonly V Gate=new V(0,-5.2f);
+    public const float Wall=1.1f;
+    public static float[] Bite={4,4,17,66};
+    // Tower kinds: arrow, cannon, frost, fire.
+    public static readonly int[] Price={40,90,55,70};
+    public static int Cheapest=>40;
+    // Ore dropped by slain enemies: it rolls out, settles, and is picked up when the hero walks
+    // close (she pulls in chunks within Reach).
+    public class Loot {public V p,v;public float h,vh,age,spin;public int value,source=-1;}
+    public readonly List<Loot> loot=new List<Loot>();
+    public const float Reach=1.7f;
+    public static int[] Drops={4,5,30,90};
+    public int picked;
     public readonly V[] mines={new V(-3.55f,-3.4f),new V(4.42f,1.26f),new V(-3.44f,7.45f)};
     public readonly int[] rates={5,10,20};
     public Post[] towers={new Post(0,3.92f,3.6f),new Post(1,3.78f,-2.15f),new Post(2,4.05f,-5.45f),new Post(3,-3.96f,3.65f)};
@@ -31,7 +44,7 @@ public sealed class Siege {
     public float face=-1,draw=9,build,skill;
     public V aim;
     public Phase phase;
-    public int map,wave,kills,xp,goal=16,gate=500,left,mine=-1,rank;
+    public int map,wave,kills,xp,goal=16,gate=500,left,rank;
     public float ore=80,wait=15,hurt,clock;
     public int[] options={0,1,2}, perks=new int[6];
     public bool Fusion => perks[0]>0 && perks[1]>0;
@@ -99,7 +112,14 @@ public sealed class Siege {
         }
         return at;
     }
-    public bool CanBuy(int i)=>i==4?ore>=40&&gate<Hp:i>=0&&towers[i].level<5&&ore>=towers[i].Cost;
+    public bool CanBuy(int i)=>i==4?ore>=40&&gate<Hp:i>=0&&towers[i].level<5&&ore>=(towers[i].level==0?Cheapest:towers[i].Cost);
+    public bool Empty(int i)=>i>=0&&i<4&&towers[i].level==0;
+    // Builds a tower of the chosen kind on the empty site the hero is standing on.
+    public bool Build(int kind){
+        int i=Near();if(!Empty(i)||ore<Price[kind])return false;
+        ore-=Price[kind];towers[i].kind=kind;towers[i].level=1;
+        burst?.Invoke(towers[i].p,3);return true;
+    }
     public bool Buy(){
         int i=Near(); if(i<0)return false;
         if(i==4){
@@ -147,6 +167,50 @@ public sealed class Siege {
             shot?.Invoke(lord,e.p,6);
         }
     }
+    // Mines spit out a chunk every few seconds (faster the farther and riskier the mine) and
+    // stop while a wolf rider is beside them. At most Heap chunks wait at each mine.
+    public const int Chunk=6,Heap=10;
+    public readonly float[] pop={1,1,1};
+    public readonly bool[] raided=new bool[3];
+    void Mine(){
+        for(int i=0;i<3;i++){
+            raided[i]=false;
+            foreach(var e in enemies)if(e.type==1&&V.Distance(e.p,mines[i])<1.9f){raided[i]=true;break;}
+            if(raided[i])continue;
+            pop[i]-=dt*rates[i]*(1+perks[3]*.35f)/Chunk;
+            if(pop[i]>0)continue;
+            pop[i]+=1;
+            int waiting=0;foreach(var l in loot)if(l.source==i)waiting++;
+            if(waiting>=Heap)continue;
+            float a=(float)random.NextDouble()*6.283f;
+            loot.Add(new Loot{p=mines[i]+new V(Cos(a),Sin(a))*.35f,v=new V(Cos(a),Sin(a))*(1+(float)random.NextDouble()*1.2f),
+                vh=3.6f,value=Chunk,source=i,spin=(float)random.NextDouble()*360});
+        }
+    }
+    void Drop(Foe e){
+        int total=Drops[e.type],pieces=e.type==3?9:e.type==2?5:1;
+        for(int i=0;i<pieces;i++){
+            float a=(float)random.NextDouble()*6.283f,speed=1.2f+(float)random.NextDouble()*1.6f;
+            loot.Add(new Loot{p=e.p,v=new V(Cos(a),Sin(a))*speed,vh=3.2f+(float)random.NextDouble()*1.4f,
+                value=total/pieces+(i<total%pieces?1:0),spin=(float)random.NextDouble()*360});
+        }
+        if(loot.Count>160)loot.RemoveRange(0,loot.Count-160);
+    }
+    void Gather(){
+        for(int i=loot.Count-1;i>=0;i--){
+            var l=loot[i];l.age+=dt;
+            // Bounce and roll to a stop.
+            l.vh-=12*dt;l.h+=l.vh*dt;
+            if(l.h<0){l.h=0;l.vh=-l.vh*.42f;if(l.vh<.6f)l.vh=0;l.v*=.7f;}
+            l.p=Bound(l.p+l.v*dt);l.v*=1-Min(1,dt*(l.h>0?.4f:2.6f));
+            l.spin+=l.v.magnitude*dt*260;
+            float d=V.Distance(l.p,lord);
+            if(l.age>.45f&&d<Reach){
+                l.p=V.MoveTowards(l.p,lord,dt*(4+9*(1-d/Reach)));l.h=Max(l.h,.25f);
+                if(d<.3f){ore+=l.value;picked+=l.value;loot.RemoveAt(i);}
+            }
+        }
+    }
     // Tunable hero numbers, exposed for the balance simulator.
     public static class Hero{public static float Rate=.5f,Power=24;}
     void Spawn(){
@@ -160,7 +224,7 @@ public sealed class Siege {
             e.p=new V(Road(9,e.lane)+e.offset,9);
         }
         e.life=e.max=(36+wave*13+wave*wave*1.32f)*(k==3?6.5f:k==2?4:k==1?.69f:1)*(Health+wave*Growth)*(map==1?Tough:1);
-        e.type=k;e.hit=e.slow=e.fire=0;e.speed=(.88f+.035f*wave)*(k==1?1.65f:k>=2?.71f:1);
+        e.type=k;e.hit=e.slow=e.fire=e.bite=e.attack=0;e.speed=(.88f+.035f*wave)*(k==1?1.65f:k>=2?.71f:1);
         enemies.Add(e);left--;spawn=serial%5==0?1.43f:.19f;
     }
     void Attack(V p,int kind,float range,float power,ref float timer,int extra=-1){
@@ -195,28 +259,25 @@ public sealed class Siege {
         dt=seconds;clock+=dt;hurt-=dt;blast-=dt;skill=Max(0,skill-dt);
         move=V.ClampMagnitude(move,1);
         lord=Bound(lord+move*dt*3.8f);
+        V off=lord-Gate;if(off.magnitude<Wall)lord=Gate+(off.sqrMagnitude<1e-4f?V.down:off.normalized)*Wall;
         if(Abs(move.x)>.15f&&draw>.4f)face=Sign(move.x);
         // Stand still on a build marker to build or upgrade.
         int site=Near();
-        if(site>=0&&CanBuy(site)&&move.sqrMagnitude<.01f){
+        if(site>=0&&!Empty(site)&&CanBuy(site)&&move.sqrMagnitude<.01f){
             build+=dt;
             if(build>=BuildTime){Buy();build=0;}
         }else build=0;
-        mine=-1;
-        for(int i=0;i<3;i++)if(V.Distance(lord,mines[i])<1.48f)mine=i;
-        if(mine>=0){
-            foreach(var e in enemies)if(e.type==1&&V.Distance(e.p,lord)<1.75f){mine=-2;break;}
-            if(mine>=0)ore+=rates[mine]*dt*(1+perks[3]*.35f);
-        }
+        Mine();
         if(phase==Phase.Ready){
             wait-=dt;
             if(wait<=0){wave++;left=(wave==1?10:14+wave*3)+map*Extra;phase=Phase.Fight;spawn=0;}
         }
         if(left>0&&(spawn-=dt)<=0)Spawn();
         Shoot();
+        Gather();
         for(int i=0;i<4;i++){
-            var t=towers[i];if(t.level==0)continue;
-            Attack(t.p,i,4.75f+.16f*t.level,(i==1?27:i==2?10:15)*(1+.67f*(t.level-1))*Tower,ref t.timer);
+            var t=towers[i];if(t.level==0)continue;int k=t.kind;
+            Attack(t.p,k,4.75f+.16f*t.level,(k==1?27:k==2?10:15)*(1+.67f*(t.level-1))*Tower,ref t.timer);
         }
         if(Fusion&&blast<=0&&enemies.Count>0){
             blast=6;foreach(var e in enemies){e.slow=2;e.life-=52;burst?.Invoke(e.p,2);}
@@ -226,9 +287,20 @@ public sealed class Siege {
             if(e.fire>0)e.life-=dt*23;
             float step=e.speed*dt*(e.slow>0?.45f:1);bool end;
             if(map==1){e.dist+=step;e.p=Along(e.lane,e.dist)+new V(e.offset,0);end=e.dist>=Length(e.lane);}
-            else{float z=e.p.y-step;e.p=new V(Road(z,e.lane)+e.offset,z);end=z<=-7.85f;}
+            else{
+                // Close on the castle and fan out round its front, then attack.
+                float stop=Gate.y+Wall+.25f+(e.offset+.14f)*1.4f+(e.type>=2?.3f:0);
+                float z=Max(stop,e.p.y-step);
+                float fan=(e.lane-2)*.5f*Clamp01((Gate.y+3.4f-z)/2.2f);
+                e.p=new V(Road(z,e.lane)+e.offset+fan,z);end=false;
+                if(z<=stop+.001f){
+                    e.bite+=dt*Bite[e.type];int d=(int)e.bite;
+                    if(d>0){gate-=d;e.bite-=d;hurt=.3f;}
+                    e.attack+=dt;
+                }
+            }
             if(e.life<=0||end){
-                if(e.life<=0){kills++;xp++;burst?.Invoke(e.p,3);}
+                if(e.life<=0){kills++;xp++;burst?.Invoke(e.p,3);Drop(e);}
                 else {gate-=e.type==3?1200:e.type==2?155:32;hurt=.4f;}
                 enemies.RemoveAt(i);pool.Push(e);
             }

@@ -99,6 +99,7 @@ public partial class Frontier:MonoBehaviour {
         }
         dashes.SetPixels32(px);dashes.Apply();
         plot=Sheet(dashes);plain=Sheet(Texture2D.whiteTexture);
+        BuildModels();
     }
     Material Tinted(int color){var m=new Material(crystal);m.SetColor("_Tint",Hue(color));m.renderQueue=3000;return m;}
     static Mesh Box(Vector3 c,Vector3 size){
@@ -175,7 +176,9 @@ public partial class Frontier:MonoBehaviour {
         bool done=i==4?game.gate>=game.Hp:game.towers[i].level==5;
         return !done&&(game.CanBuy(i)||near==i);
     }
-    V PlotAt(int i)=>i==4?Pixel(new V(0,-6.9f)):Pixel(game.towers[i].p)+new V(0,game.towers[i].level==0?0:26*zoom);
+    // The castle repair plot sits beside the castle, out of the way of the attackers in front.
+    public static readonly V Repair=Siege.Gate+new V(1.6f,-.5f);
+    V PlotAt(int i)=>i==4?Pixel(Repair):Pixel(game.towers[i].p)+new V(0,game.towers[i].level==0?0:26*zoom);
     V PlotSize=>new V(100*zoom,48*zoom);
     void Plots(int near){
         V size=PlotSize;
@@ -193,8 +196,6 @@ public partial class Frontier:MonoBehaviour {
             Sprite(quad,plot,c,size.x,size.y,d-.02f,0,tint);
         }
     }
-    const int ArcherTile=5;
-    float turn=-1;
     readonly int[] accents={0xFFE256,0xFF5821,0x57E8FF,0xFFB12C,0xFFF0B4,0xFF5821,0xC6FF48,0xFFE276};
     struct Fx {public V a,b;public float life;public int k;public bool burst;}
     Fx[] effects=new Fx[140];int fx;
@@ -204,7 +205,7 @@ public partial class Frontier:MonoBehaviour {
         // The hero (6) and the arrow tower (0) loose real arrows.
         if(!burst&&(k==6||k==0)){
             float d=V.Distance(a,b);
-            arrows[shots++%arrows.Length]=new Arrow{a=a,b=b,time=.12f+d*.05f,lift=k==6?1.05f:2.05f};
+            arrows[shots++%arrows.Length]=new Arrow{a=a,b=b,time=.12f+d*.05f,lift=k==6?1.6f:2.05f};
             return;
         }
         effects[fx++%effects.Length]=new Fx{a=a,b=b,k=k,life=.31f,burst=burst};
@@ -225,47 +226,39 @@ public partial class Frontier:MonoBehaviour {
             Graphics.DrawMesh(fletch,pose,feather,0,cam);
         }
     }
-    float TowerHeight(int i)=>((i==0)?178:i==3?150:i==2?140:130)+6*game.towers[i].level;
+    float TowerHeight(Siege.Post t)=>(t.kind==0?178:t.kind==3?150:t.kind==2?140:130)+6*t.level;
     void Paint(float dt){
         paper.mainTexture=grounds[game.map];
         Sprite(quad,paper,OnScreen(new V(ArtW/2,ArtH/2)),ArtW*view,ArtH*view,30);
         float time=game.clock,z=zoom;
-        for(int i=1;i<3;i++){
-            var p=game.mines[i];Unit(7,p,52);
-            var pos=Floor(p)+Vector3.up*(1.37f+.09f*Sin(time*3+i))*z-cam.transform.forward*1.6f;
-            Graphics.DrawMesh(gem,Matrix4x4.TRS(pos,Quaternion.Euler(0,time*91,15),Vector3.one*.37f*z),crystal,0,cam);
-            LightAt(Pixel(p,1.14f),35*z,0x74FFFF);
+        // Mines: an ore heap about the size of an arrow tower with a crystal turning above it.
+        for(int i=0;i<3;i++){
+            var p=game.mines[i];Unit(7,p,112,0,0,game.raided[i]?flash:null);
+            var pos=Floor(p)+Vector3.up*(2.05f+.1f*Sin(time*3+i))*z-cam.transform.forward*1.6f;
+            Graphics.DrawMesh(gem,Matrix4x4.TRS(pos,Quaternion.Euler(0,time*91,15),Vector3.one*.5f*z),crystal,0,cam);
+            LightAt(Pixel(p,1.7f),46*z,game.raided[i]?0xFF6A4A:0x74FFFF);
         }
+        Castle(time);
         int near=game.Near();
         for(int i=0;i<4;i++){
             var t=game.towers[i];
             if(t.level==0)continue;
             if(near==i)Sprite(quad,foot,Pixel(t.p),126*z,45*z,Depth(Pixel(t.p).y)-.24f);
-            Unit(building[i],t.p,TowerHeight(i));
+            Unit(building[t.kind],t.p,TowerHeight(t));
         }
         Plots(near);
         foreach(var e in game.enemies){
             float size=EnemySize(e);
             float a=time*(e.type==1?14:9)+e.offset*60;
             if(e.fire>0)LightAt(Pixel(e.p,.23f),54*z,0xFF5B0E);
-            Unit(8+e.type,e.p,size,Abs(Sin(a))*4,Sin(a)*4,e.hit>0?flash:e.slow>0?chill:ink);
+            // At the castle they hack at it: a quick lunge and swing.
+            float roll=e.attack>0?Sin(time*12+e.offset*40)*16:Sin(a)*4;
+            Unit(8+e.type,e.p,size,Abs(Sin(a))*4,roll,e.hit>0?flash:e.slow>0?chill:ink);
         }
-        // The archer: the card sweeps round when she changes direction, bobs and leans into a run
-        // and kicks back for a moment after each shot. The atlas art faces left.
-        var lord=game.lord;float run=Clamp01(motion.magnitude),step=Sin(time*13);
-        turn=MoveTowards(turn,game.face,dt*7);
-        float kick=game.draw<.16f?(1-game.draw/.16f):0;
+        Ore();
+        var lord=game.lord;
         Sprite(quad,ring,Pixel(lord),96*z,33*z,Depth(Pixel(lord).y)-.04f);
-        Unit(ArcherTile,lord,108,Abs(step)*run*7+1.2f*Sin(time*3),-game.face*(run*7+step*run*3)+game.face*kick*6,
-            null,false,true,.12f,-turn*(1-.06f*kick));
-        if(game.mine>=0){
-            var hit=Pixel(game.mines[game.mine],.6f);
-            LightAt(hit,(46+24*Sin(time*7))*z,0xFFFFAE);
-            for(int i=0;i<6;i++){
-                float u=Repeat(time*1.6f+i/6f,1);
-                LightAt(hit+new V((i-3)*u*12,-Sin(PI*u)*37)*z,12*z,0xFFEB5A);
-            }
-        }
+        Archer(dt);
         Arrows(dt);
         for(int i=0;i<effects.Length;i++){
             ref var f=ref effects[i];if(f.life<=0)continue;

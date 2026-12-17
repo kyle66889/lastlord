@@ -62,7 +62,8 @@ public partial class Frontier {
         int cost=gate?40:game.towers[i].Cost;
         if(near==i){
             int lv=gate?0:game.towers[i].level;
-            string what=gate?"修复城门":lv==0?"建造"+posts[i]:posts[i]+" "+lv+"→"+(lv+1)+"级";
+            if(lv==0&&!gate)return;   // the build menu takes over
+            string what=gate?"修复城池":posts[game.towers[i].kind]+" "+lv+"→"+(lv+1)+"级";
             V h=Pixel(game.lord,2.25f);
             Chip(h.x-110,h.y-40,220,40,.75f);
             Text(what,h.x-104,h.y-41,140,42,20,can?Gold:0xFFC2B5,TextAnchor.MiddleLeft);
@@ -92,32 +93,40 @@ public partial class Frontier {
             float w=e.type==3?104:e.type==2?62:40;
             Bar(p.x-w/2,p.y,w,e.type>=2?11:8,e.life/e.max,0xFB3B2D);
         }
-        // Mine yields only while planning between waves.
-        if(game.phase==Siege.Phase.Ready)for(int i=0;i<3;i++){
-            if(i==game.mine)continue;
-            V p=i==0?Pixel(game.mines[0],1.9f):Pixel(game.mines[i])+V.up*22;
-            Chip(p.x-38,p.y-14,76,28);
-            Text("+"+game.rates[i]+"/秒",p.x-38,p.y-15,76,30,17,0x9BF7FF);
+        // Mine yields only while planning between waves; a raided mine says why it stopped.
+        for(int i=0;i<3;i++){
+            V p=Pixel(game.mines[i])+V.up*24;
+            if(game.raided[i]){
+                Chip(p.x-66,p.y-15,132,30,.8f);Text("狼骑兵捣乱",p.x-66,p.y-16,132,32,17,0xFFC9B8);
+            }else if(game.phase==Siege.Phase.Ready){
+                Chip(p.x-38,p.y-14,76,28);Text("+"+game.rates[i]+"/秒",p.x-38,p.y-15,76,30,17,0x9BF7FF);
+            }
         }
         int near=game.Near();
         for(int i=0;i<=4;i++)Marker(i,near);
-        V hero=Pixel(game.lord,2.25f);
-        if(game.mine==-2){
-            Chip(hero.x-90,hero.y-36,180,36,.8f);Text("狼骑兵打断采矿",hero.x-90,hero.y-37,180,38,19,0xFFC9B8);
-        }else if(game.mine>=0){
-            int rate=RoundToInt(game.rates[game.mine]*(1+.35f*game.perks[3]));
-            Icon(new Rect(hero.x-52,hero.y-40,40,34),oreUV);
-            Text("+"+rate+"/秒",hero.x-10,hero.y-42,110,38,24,White,TextAnchor.MiddleLeft);
-            Bar(hero.x-50,hero.y-2,100,10,Repeat(game.ore,10)/10,Green);
-        }
-        if(game.gate<game.Hp){
-            var gate=GateBar;
-            Icon(new Rect(gate.x-112,gate.y-17,32,33),shieldUV);
-            Bar(gate.x-78,gate.y-9,190,18,(float)game.gate/game.Hp,game.hurt>0?0xF15939:Green);
-        }
+        // Castle health over the castle itself.
+        V top=CastleTop;
+        Icon(new Rect(top.x-104,top.y-16,30,31),shieldUV);
+        Bar(top.x-70,top.y-9,170,18,(float)game.gate/game.Hp,game.hurt>0?0xF15939:Green);
+        if(Menu)BuildMenu();
         if(stick!=-99&&stickMoved){
             RectAt(origin.x-70,origin.y-70,140,140,Ink,.32f,70);
             RectAt(origin.x-30+motion.x*60,origin.y-30-motion.y*60,60,60,White,.6f,30);
+        }
+    }
+    void BuildMenu(){
+        var first=BuildCard(0);
+        Chip(240,first.y-50,240,40,.8f);Text("选择要建造的塔",240,first.y-51,240,42,21,Gold);
+        for(int k=0;k<4;k++){
+            var r=BuildCard(k);bool can=game.ore>=Siege.Price[k];
+            Panel(r.x,r.y,r.width,r.height,can?0x1D3A66:0x2A3140,can?Gold:0x6C7A90,16);
+            Rect cell=cells[building[k]];float h=96,w=h*cell.width/cell.height;
+            GUI.DrawTextureWithTexCoords(new Rect(r.center.x-w/2,r.y+8,w,h),atlas,UV(cell,1254,1254));
+            Text(posts[k],r.x,r.y+98,r.width,30,22,can?White:Dim);
+            Text(perks[k],r.x,r.y+124,r.width,22,15,Dim);
+            Icon(new Rect(r.x+36,r.y+148,26,22),oreUV);
+            Text(Siege.Price[k].ToString(),r.x+64,r.y+144,70,30,21,can?Gold:0xFF9A8A,TextAnchor.MiddleLeft);
+            if(!can)RectAt(r.x+5,r.y+5,r.width-10,r.height-10,Deep,.35f,12);
         }
     }
     void TopBar(){
@@ -131,8 +140,11 @@ public partial class Frontier {
         int total=game.wave<=1?10:14+game.wave*3;
         float progress=game.phase==Siege.Phase.Ready?1:1-(game.left+game.enemies.Count)/(float)total;
         Bar(276,top+40,168,10,progress,Gold);
-        Icon(new Rect(262,top+68,26,27),shieldUV);
-        Bar(294,top+74,150,14,(float)game.gate/game.Hp,game.hurt>0?0xF15939:Green);
+        var castle=CastleTop;
+        if(castle.y<top+100||castle.y>bottom-60||castle.x<0||castle.x>720){
+            Icon(new Rect(262,top+68,26,27),shieldUV);
+            Bar(294,top+74,150,14,(float)game.gate/game.Hp,game.hurt>0?0xF15939:Green);
+        }
         // Ore, the one big number.
         Chip(540,top,166,60,.6f);
         Text(((int)game.ore).ToString(),550,top,100,60,34,White,TextAnchor.MiddleRight);
