@@ -56,6 +56,8 @@ public partial class Frontier {
     }
     Mesh torso,skull,cape,leg,sleeve,hand,bow,rope,rock,castle;
     Material solid;
+    // Model scale: about 80 px tall on screen, a bit taller than a goblin next to her (about 65 px) and well under a tower.
+    const float Hero=1.05f;
     float yaw=180,stride;
     // Archer palette, after her illustration.
     const int Tunic=0x2F7D3B,Hood=0x3E9440,Cloak=0x2A6431,Skin=0xF3C49C,Hair=0xF2D06B,Pants=0x4A4030,BootLeather=0x6E4426,Leather=0x8A5428,GoldTrim=0xE8B53A;
@@ -175,7 +177,7 @@ public partial class Frontier {
         if(look.sqrMagnitude>1e-5f)yaw=MoveTowardsAngle(yaw,Atan2(look.x,look.z)*Rad2Deg,dt*720);
         stride+=dt*run*11;
         float swing=Sin(stride)*38*run,bob=Abs(Sin(stride))*.035f*run+.008f*Sin(game.clock*3);
-        float S=2.2f*zoom;
+        float S=Hero*zoom;
         var root=Matrix4x4.TRS(Floor(p)+Vector3.up*bob*S,Quaternion.Euler(0,yaw,0),Vector3.one*S);
         Matrix4x4 At(Vector3 pos,Quaternion rot)=>root*Matrix4x4.TRS(pos,rot,Vector3.one);
         void Draw(Mesh m,Matrix4x4 pose)=>Graphics.DrawMesh(m,pose,solid,0,cam);

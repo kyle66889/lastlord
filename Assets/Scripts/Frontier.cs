@@ -205,7 +205,7 @@ public partial class Frontier:MonoBehaviour {
         // The hero (6) and the arrow tower (0) loose real arrows.
         if(!burst&&(k==6||k==0)){
             float d=V.Distance(a,b);
-            arrows[shots++%arrows.Length]=new Arrow{a=a,b=b,time=.12f+d*.05f,lift=k==6?1.6f:2.05f};
+            arrows[shots++%arrows.Length]=new Arrow{a=a,b=b,time=.12f+d*.05f,lift=k==6?.8f:2.05f};
             return;
         }
         effects[fx++%effects.Length]=new Fx{a=a,b=b,k=k,life=.31f,burst=burst};
@@ -257,7 +257,7 @@ public partial class Frontier:MonoBehaviour {
         }
         Ore();
         var lord=game.lord;
-        Sprite(quad,ring,Pixel(lord),96*z,33*z,Depth(Pixel(lord).y)-.04f);
+        Sprite(quad,ring,Pixel(lord),58*z,20*z,Depth(Pixel(lord).y)-.04f);
         Archer(dt);
         Arrows(dt);
         for(int i=0;i<effects.Length;i++){

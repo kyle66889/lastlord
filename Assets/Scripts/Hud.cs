@@ -51,7 +51,7 @@ public partial class Frontier {
         Text(Siege.Names[0],138,MenuY+8,300,60,40,White,TextAnchor.MiddleLeft);
         Text("十波守城  ·  第五波精英  ·  第十波首领",140,MenuY+62,440,38,20,0xD8F5C8,TextAnchor.MiddleLeft);
         Text("出战 ›",440,MenuY,150,112,34,Gold);
-        Text("移动射手  ·  站上虚线框建塔  ·  守住城门",0,MenuY+140,720,44,21);
+        Text("移动射手  ·  捡矿石建塔  ·  守住城池",0,MenuY+140,720,44,21);
         Text("单关试玩版  ·  不含任何付费内容",0,bottom-70,720,50,20,Dim);
     }
     // The plots themselves are drawn on the ground (Frontier.Plots); here go their prices, the
@@ -64,7 +64,7 @@ public partial class Frontier {
             int lv=gate?0:game.towers[i].level;
             if(lv==0&&!gate)return;   // the build menu takes over
             string what=gate?"修复城池":posts[game.towers[i].kind]+" "+lv+"→"+(lv+1)+"级";
-            V h=Pixel(game.lord,2.25f);
+            V h=Pixel(game.lord,1.3f);
             Chip(h.x-110,h.y-40,220,40,.75f);
             Text(what,h.x-104,h.y-41,140,42,20,can?Gold:0xFFC2B5,TextAnchor.MiddleLeft);
             Icon(new Rect(h.x+32,h.y-33,30,26),oreUV);
