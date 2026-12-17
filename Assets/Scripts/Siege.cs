@@ -24,6 +24,10 @@ public sealed class Siege {
     public static readonly V Gate=new V(0,-5.2f);
     public const float Wall=1.1f;
     public static float[] Bite={4,4,17,66};
+    // Early waves hit the castle softer, so a new player can leave it to fetch gold: wave 1 bites
+    // at Soft of full strength, rising by Rise per wave to full strength.
+    public static float Soft=.35f,Rise=.13f;
+    float Ramp=>Min(1,Soft+Rise*(wave-1));
     // Tower kinds: arrow, cannon, frost, fire.
     public static readonly int[] Price={40,90,55,70};
     public static int Cheapest=>40;
@@ -303,7 +307,7 @@ public sealed class Siege {
                 float fan=(e.lane-2)*.5f*Clamp01((Gate.y+3.4f-z)/2.2f);
                 e.p=new V(Road(z,e.lane)+e.offset+fan,z);end=false;
                 if(z<=stop+.001f){
-                    e.bite+=dt*Bite[e.type];int d=(int)e.bite;
+                    e.bite+=dt*Bite[e.type]*Ramp;int d=(int)e.bite;
                     if(d>0){gate-=d;e.bite-=d;hurt=.3f;}
                     e.attack+=dt;
                 }
