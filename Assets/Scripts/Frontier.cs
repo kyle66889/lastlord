@@ -244,6 +244,9 @@ public partial class Frontier:MonoBehaviour {
         Coins();
         var lord=game.lord;
         Sprite(quad,shade,Pixel(lord)+new V(6,1)*z,54*z,19*z,Depth(Pixel(lord).y)+.4f);
+        // Contact shadow: a tight dark core right under her feet (light comes from the top left).
+        tint.SetColor("_Tint",new Color(.1f,.07f,.04f,.5f));
+        Sprite(quad,shade,Pixel(lord)+new V(3,0)*z,30*z,10*z,Depth(Pixel(lord).y)+.39f,0,tint);
         Sprite(quad,ring,Pixel(lord),58*z,20*z,Depth(Pixel(lord).y)-.04f);
         Archer(dt);
         Arrows(dt);

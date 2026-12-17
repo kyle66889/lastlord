@@ -60,40 +60,70 @@ public partial class Frontier {
                 Tri(c+up,p1+up,p0+up,face);Tri(c-up,p0-up,p1-up,face);
             }
         }
+        // Box with chamfered edges and corners: the extra facets catch the light like a rounded bevel.
+        // bevel is the chamfer width as a fraction of the smallest side.
+        public void Bevel(Vector3 center,Vector3 size,int col,float bevel=.28f,Quaternion? turn=null){
+            var q=turn??Quaternion.identity;Vector3 h=size/2;
+            float b=Min(h.x,Min(h.y,h.z))*bevel*2;
+            // Corner (sx,sy,sz) has one vertex on each of the three faces that meet there.
+            Vector3 P(int sx,int sy,int sz,int axis)=>new Vector3(
+                sx*(axis==0?h.x:h.x-b),sy*(axis==1?h.y:h.y-b),sz*(axis==2?h.z:h.z-b));
+            void Face(Vector3 a,Vector3 d,Vector3 e){
+                // Wind every triangle outward (the shape is convex round its own centre).
+                if(Vector3.Dot(Vector3.Cross(d-a,e-a),a+d+e)<0){var s=d;d=e;e=s;}
+                Tri(center+q*a,center+q*d,center+q*e,col);
+            }
+            void Four(Vector3 a,Vector3 d,Vector3 e,Vector3 f){Face(a,d,e);Face(a,e,f);}
+            int[] u={-1,-1,1,1},w={-1,1,1,-1};
+            for(int s=-1;s<=1;s+=2){
+                Four(P(s,u[0],w[0],0),P(s,u[1],w[1],0),P(s,u[2],w[2],0),P(s,u[3],w[3],0));
+                Four(P(u[0],s,w[0],1),P(u[1],s,w[1],1),P(u[2],s,w[2],1),P(u[3],s,w[3],1));
+                Four(P(u[0],w[0],s,2),P(u[1],w[1],s,2),P(u[2],w[2],s,2),P(u[3],w[3],s,2));
+            }
+            for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2){
+                Four(P(-1,i,j,1),P(1,i,j,1),P(1,i,j,2),P(-1,i,j,2));
+                Four(P(i,-1,j,0),P(i,1,j,0),P(i,1,j,2),P(i,-1,j,2));
+                Four(P(i,j,-1,0),P(i,j,1,0),P(i,j,1,1),P(i,j,-1,1));
+                for(int k=-1;k<=1;k+=2)Face(P(i,j,k,0),P(i,j,k,1),P(i,j,k,2));
+            }
+        }
         public Mesh Bake(){
             var m=new Mesh();m.SetVertices(v);m.SetColors(c);m.SetTriangles(t,0);m.RecalculateNormals();m.RecalculateBounds();return m;
         }
     }
     Mesh torso,skull,cape,leg,sleeve,hand,bow,rope,coin,goldMine,castle;
-    Material solid;
+    Material solid,heroic;
     // Model scale: about 80 px tall on screen, a bit taller than a goblin next to her (about 65 px) and well under a tower.
     const float Hero=1.14f;
     float yaw=180,stride;
-    // Archer palette, after her illustration.
-    const int Tunic=0x2F7D3B,Hood=0x3E9440,Cloak=0x2A6431,Skin=0xF3C49C,Hair=0xF2D06B,Pants=0x4A4030,BootLeather=0x6E4426,Leather=0x8A5428,GoldTrim=0xE8B53A;
+    // Archer palette: royal blue armour, clean leather straps and matte gold trim (see docs/美术与UI规范.md).
+    const int Tunic=0x2E5BC8,Plate=0x4A80E8,Hood=0x3A6FDB,Cloak=0x1F3C8F,Skin=0xF3C49C,Hair=0xF2D06B,Pants=0x2C3550,BootLeather=0x6B4226,Leather=0x7E4C27,GoldTrim=0xD9A63A;
     void BuildModels(){
         solid=new Material(crystal);solid.SetColor("_Tint",Color.white);solid.renderQueue=3000;
+        // The hero gets a crisp cool rim so she stands out from the grass and the dark enemies.
+        heroic=new Material(solid);heroic.SetColor("_Rim",new Color(.78f,.92f,1f,.75f));
         var k=new Kit();
         // Torso, pivot at the hips.
         k.Ball(new Vector3(0,.21f,0),new Vector3(.165f,.226f,.134f),Tunic);
-        k.Cone(new Vector3(0,-.03f,0),.2f,.38f,10,0x247348);
+        k.Ball(new Vector3(0,.25f,.07f),new Vector3(.13f,.15f,.09f),Plate);
+        k.Cone(new Vector3(0,-.03f,0),.2f,.38f,10,0x24479E);
         k.Prism(new Vector3(0,.065f,0),.164f,.056f,10,Leather);
-        k.Box(new Vector3(0,.1f,.16f),new Vector3(.07f,.055f,.02f),GoldTrim);
+        k.Bevel(new Vector3(0,.1f,.16f),new Vector3(.08f,.062f,.03f),GoldTrim);
         k.Ball(new Vector3(0,.36f,0),new Vector3(.224f,.082f,.158f),Hood);
-        k.Box(new Vector3(0,.232f,.13f),new Vector3(.046f,.33f,.032f),Leather,Quaternion.Euler(0,0,38));
+        k.Bevel(new Vector3(0,.232f,.15f),new Vector3(.05f,.34f,.032f),Leather,.28f,Quaternion.Euler(0,0,38));
         k.Ball(new Vector3(0,.35f,.16f),Vector3.one*.05f,GoldTrim);
         for(int s=-1;s<=1;s+=2){
             k.Ball(new Vector3(s*.18f,.328f,0),new Vector3(.086f,.064f,.112f),GoldTrim);
-            k.Ball(new Vector3(s*.18f,.35f,0),new Vector3(.084f,.064f,.11f),0x36725B);
+            k.Ball(new Vector3(s*.18f,.35f,0),new Vector3(.084f,.064f,.11f),Plate);
         }
-        k.Box(new Vector3(.07f,.26f,-.15f),new Vector3(.1f,.32f,.1f),Leather,Quaternion.Euler(0,0,-22));
+        k.Bevel(new Vector3(.07f,.26f,-.15f),new Vector3(.1f,.32f,.1f),Leather,.3f,Quaternion.Euler(0,0,-22));
         for(int i=0;i<3;i++)k.Box(new Vector3(.12f+i*.03f,.46f+i*.01f,-.15f),new Vector3(.03f,.1f,.03f),0xE5463A,Quaternion.Euler(0,0,-22));
         torso=k.Bake();
         k=new Kit();
         // Head, pivot at the neck: face, eyes, elf ears, hair and hood.
         k.Ball(new Vector3(0,.14f,0),new Vector3(.13f,.14f,.13f),Skin);
-        k.Box(new Vector3(-.05f,.15f,.12f),new Vector3(.035f,.05f,.02f),0x1C6E66);
-        k.Box(new Vector3(.05f,.15f,.12f),new Vector3(.035f,.05f,.02f),0x1C6E66);
+        k.Box(new Vector3(-.05f,.15f,.12f),new Vector3(.035f,.05f,.02f),0x1B2A4A);
+        k.Box(new Vector3(.05f,.15f,.12f),new Vector3(.035f,.05f,.02f),0x1B2A4A);
         k.Tri(new Vector3(-.12f,.12f,.02f),new Vector3(-.26f,.22f,-.02f),new Vector3(-.12f,.18f,-.03f),Skin);
         k.Tri(new Vector3(-.12f,.12f,.02f),new Vector3(-.12f,.18f,-.03f),new Vector3(-.26f,.22f,-.02f),Skin);
         k.Tri(new Vector3(.12f,.12f,.02f),new Vector3(.12f,.18f,-.03f),new Vector3(.26f,.22f,-.02f),Skin);
@@ -103,7 +133,7 @@ public partial class Frontier {
         k.Ball(new Vector3(0,.22f,-.045f),new Vector3(.16f,.13f,.15f),Hood);
         // Gold-edged hood, temple curls and a swept red feather.
         k.Prism(new Vector3(0,.222f,-.045f),.162f,.026f,12,GoldTrim);
-        k.Ball(new Vector3(0,.25f,.11f),new Vector3(.035f,.045f,.026f),0x26EACA);
+        k.Ball(new Vector3(0,.25f,.11f),new Vector3(.035f,.045f,.026f),0x38BDF8);
         for(int side=-1;side<=1;side+=2){
             k.Ball(new Vector3(side*.122f,.095f,.065f),new Vector3(.036f,.13f,.048f),Hair);
             k.Ball(new Vector3(side*.05f,.164f,.134f),Vector3.one*.011f,0xFFFFFF,3,5);
@@ -121,17 +151,17 @@ public partial class Frontier {
         cape=k.Bake();
         k=new Kit();
         // Leg, pivot at the hip joint.
-        k.Box(new Vector3(0,-.15f,0),new Vector3(.11f,.3f,.12f),Pants);
-        k.Box(new Vector3(0,-.38f,.025f),new Vector3(.13f,.2f,.17f),BootLeather);
-        k.Box(new Vector3(0,-.28f,.025f),new Vector3(.14f,.04f,.18f),GoldTrim);
+        k.Bevel(new Vector3(0,-.15f,0),new Vector3(.12f,.3f,.13f),Pants);
+        k.Bevel(new Vector3(0,-.38f,.025f),new Vector3(.14f,.2f,.18f),BootLeather,.32f);
+        k.Bevel(new Vector3(0,-.28f,.025f),new Vector3(.155f,.045f,.195f),GoldTrim,.3f);
         leg=k.Bake();
         k=new Kit();
-        k.Box(new Vector3(0,0,.5f),new Vector3(.085f,.085f,1),Tunic);
-        k.Box(new Vector3(0,0,.74f),new Vector3(.1f,.1f,.34f),Leather);
-        k.Box(new Vector3(0,0,.89f),new Vector3(.105f,.105f,.07f),GoldTrim);
+        k.Bevel(new Vector3(0,0,.5f),new Vector3(.09f,.09f,1),Tunic,.3f);
+        k.Bevel(new Vector3(0,0,.74f),new Vector3(.105f,.105f,.34f),Leather,.3f);
+        k.Bevel(new Vector3(0,0,.89f),new Vector3(.112f,.112f,.07f),GoldTrim,.3f);
         sleeve=k.Bake();
         k=new Kit();
-        k.Box(Vector3.zero,new Vector3(.07f,.07f,.07f),Skin);
+        k.Bevel(Vector3.zero,new Vector3(.075f,.075f,.075f),Skin,.35f);
         hand=k.Bake();
         k=new Kit();
         // Bow: grip at the origin, limbs curving back to tips at (0,±.42,-.2).
@@ -326,14 +356,16 @@ public partial class Frontier {
         float swing=Sin(stride)*38*run,bob=Abs(Sin(stride))*.035f*run+.008f*Sin(game.clock*3);
         float S=Hero*zoom;
         var root=Matrix4x4.TRS(Floor(p)+Vector3.up*bob*S,Quaternion.Euler(0,yaw,0),Vector3.one*S);
-        Matrix4x4 At(Vector3 pos,Quaternion rot)=>root*Matrix4x4.TRS(pos,rot,Vector3.one);
-        void Draw(Mesh m,Matrix4x4 pose)=>Graphics.DrawMesh(m,pose,solid,0,cam);
-        Draw(leg,At(new Vector3(-.085f,.5f,0),Quaternion.Euler(swing,0,0)));
-        Draw(leg,At(new Vector3(.085f,.5f,0),Quaternion.Euler(-swing,0,0)));
+        void Draw(Mesh m,Matrix4x4 pose)=>Graphics.DrawMesh(m,pose,heroic,0,cam);
+        // Chibi build, about 2.4 heads tall: short sturdy legs, a slightly smaller body, a big head.
+        const float Hip=.42f,Trunk=.92f,Noggin=1.55f;
+        var stocky=new Vector3(1.12f,Hip/.49f,1.08f);
+        Draw(leg,root*Matrix4x4.TRS(new Vector3(-.09f,Hip,0),Quaternion.Euler(swing,0,0),stocky));
+        Draw(leg,root*Matrix4x4.TRS(new Vector3(.09f,Hip,0),Quaternion.Euler(-swing,0,0),stocky));
         var lean=Quaternion.Euler(8*run+(aiming?4:0),0,0);
-        var body=At(new Vector3(0,.5f,0),lean);
+        var body=root*Matrix4x4.TRS(new Vector3(0,Hip,0),lean,Vector3.one*Trunk);
         Draw(torso,body);
-        Draw(skull,body*Matrix4x4.TRS(new Vector3(0,.4f,0),Quaternion.Euler(-12,0,0),Vector3.one*1.25f));
+        Draw(skull,body*Matrix4x4.TRS(new Vector3(0,.4f,0),Quaternion.Euler(-12,0,0),Vector3.one*(Noggin/Trunk)));
         Draw(cape,body*Matrix4x4.TRS(new Vector3(0,.38f,-.13f),Quaternion.Euler(-(10+28*run)-4*Sin(game.clock*4),0,0),Vector3.one));
         // Arms reach for the bow grip and the drawn string; at rest the bow hangs low.
         float pull=aiming?Clamp01((game.draw-.04f)/.32f):0;
