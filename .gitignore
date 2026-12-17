@@ -1,0 +1,16 @@
+.gradle/
+**/build/
+node_modules/
+local.properties
+.idea/
+Library/
+Logs/
+Temp/
+.utmp/
+UserSettings/
+obj/
+Build/
+*.csproj
+*.sln
+*.slnx
+.vs/

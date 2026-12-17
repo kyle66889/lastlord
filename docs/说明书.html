@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>最后的领主 · 荒境战役说明书</title>
+<style>
+  :root {
+    --ink: #112138;
+    --deep: #071424;
+    --gold: #ffd373;
+    --white: #fff6db;
+    --dim: #b7cae0;
+    --paper: #f3ecdc;
+    --line: rgba(255, 211, 115, .35);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1200px 500px at 50% -80px, #1a3358 0%, transparent 60%),
+      var(--deep);
+    color: var(--white);
+    font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    line-height: 1.65;
+  }
+  .wrap { width: min(1120px, calc(100% - 32px)); margin: 0 auto; }
+  header.cover {
+    padding: 56px 0 28px;
+    border-bottom: 1px solid var(--line);
+  }
+  .eyebrow {
+    letter-spacing: .42em;
+    color: var(--gold);
+    font-size: 13px;
+    margin: 0 0 10px;
+  }
+  h1 {
+    font-size: clamp(40px, 6vw, 68px);
+    line-height: 1.05;
+    font-weight: 700;
+    margin: 0;
+    letter-spacing: .18em;
+  }
+  h1 span { display: block; margin-top: 10px; letter-spacing: .46em; font-size: .34em; color: var(--dim); font-weight: 500; }
+  .lede { max-width: 68ch; color: var(--dim); font-size: 18px; }
+  nav.toc {
+    display: flex; flex-wrap: wrap; gap: 8px 18px;
+    padding: 18px 0 8px;
+  }
+  nav.toc a { color: var(--gold); text-decoration: none; font-size: 14px; }
+  nav.toc a:hover { text-decoration: underline; }
+  section { padding: 34px 0; border-bottom: 1px solid rgba(183, 202, 224, .14); }
+  h2 { font-size: 28px; letter-spacing: .08em; margin: 0 0 8px; }
+  h2 em { font-style: normal; color: var(--gold); margin-right: 10px; }
+  h3 { margin: 22px 0 8px; font-size: 18px; color: var(--gold); letter-spacing: .06em; }
+  p { margin: 8px 0 12px; max-width: 78ch; }
+  .cols { display: grid; grid-template-columns: 1.15fr .85fr; gap: 28px; align-items: start; }
+  .cols.even { grid-template-columns: 1fr 1fr; }
+  figure { margin: 0; }
+  figcaption { color: var(--dim); font-size: 13px; margin-top: 8px; }
+  .note {
+    background: rgba(17, 33, 56, .85);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 14px 16px;
+    color: var(--dim);
+    font-size: 14px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 16px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid rgba(183, 202, 224, .16); }
+  th { color: var(--gold); font-weight: 600; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .cards.four { grid-template-columns: repeat(4, 1fr); }
+  .card {
+    background: var(--ink);
+    border: 2px solid var(--gold);
+    border-radius: 16px;
+    padding: 12px 14px 14px;
+    min-height: 148px;
+  }
+  .card b { display: block; font-size: 20px; margin: 8px 0 4px; }
+  .card span { color: var(--dim); font-size: 13px; display: block; }
+  .swatch { width: 42px; height: 42px; border-radius: 50%; border: 3px solid var(--gold); }
+  .device-row { display: flex; gap: 22px; align-items: flex-start; }
+  .legend { list-style: none; padding: 0; margin: 8px 0 0; }
+  .legend li { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 10px; color: var(--dim); font-size: 14px; }
+  .n {
+    flex: 0 0 22px; height: 22px; border-radius: 50%;
+    background: var(--gold); color: var(--deep);
+    font-size: 13px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .pin {
+    position: absolute; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--gold); color: var(--deep);
+    font-size: 12px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 5; box-shadow: 0 0 0 2px #071424;
+  }
+
+  .clip { width: 340px; height: 604px; overflow: hidden; border-radius: 28px; background: #050b14; }
+  .bezel {
+    width: 360px; padding: 10px; border-radius: 36px;
+    background: linear-gradient(180deg, #3a2a16, #140e09);
+    box-shadow: 0 30px 70px rgba(0,0,0,.45);
+  }
+  .screen {
+    width: 720px; height: 1280px;
+    transform: scale(.47222); transform-origin: top left;
+    position: relative; overflow: hidden;
+    background: #1d3148; color: var(--white);
+    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  .panel {
+    position: absolute; border-radius: 17px;
+    background: #b38440; box-shadow: 0 5px 0 rgba(7,20,36,.72);
+  }
+  .panel i {
+    position: absolute; inset: 3px; border-radius: 14px; background: #112138;
+    box-shadow: inset 0 8px 0 rgba(255,255,255,.05);
+  }
+  .screen .t {
+    position: absolute; z-index: 2; display: flex; align-items: center; justify-content: center;
+    text-align: center; line-height: 1.15;
+  }
+  .field { position: absolute; left: 78px; top: 168px; width: 564px; height: 824px; }
+  .hud { position: absolute; left: 16px; top: 28px; width: 680px; height: 82px; }
+  .xp { position: absolute; left: 32px; top: 102px; width: 652px; height: 12px; border-radius: 6px; background: #071424; }
+  .xp b { display: block; height: 8px; margin: 2px; width: 46%; border-radius: 4px; background: #59d7fc; }
+  .screen .speed, .screen .hero, .screen .upgrade, .screen .minechip {
+    position: absolute; border-radius: 12px; background: #53718c;
+  }
+  .speed { left: 508px; top: 37px; width: 86px; height: 62px; }
+  .speed i, .hero i, .upgrade i { position: absolute; inset: 3px; border-radius: 10px; background: #234365; }
+  .upgrade { left: 399px; top: 1023px; width: 304px; height: 83px; background: #ffda79; border-radius: 17px; }
+  .upgrade i { background: #ac5420; border-radius: 14px; }
+  .dock { position: absolute; left: 0; right: 0; top: 1119px; bottom: 0; background: rgba(7,20,36,.95); }
+  .dock:before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--gold); }
+  .hero { top: 1135px; width: 164px; height: 123px; background: var(--gold); border-radius: 17px; }
+  .hero.k i { background: #295f9a; } .hero.m i { background: #863f79; }
+  .hero.a i { background: #226755; } .hero.r i { background: #854622; }
+  .pause-ico { position: absolute; left: 630px; top: 51px; width: 10px; height: 35px; background: var(--gold); z-index: 3; }
+  .pause-ico.b { left: 652px; }
+  .crest { position: absolute; left: 316px; top: 168px; width: 88px; height: 70px; z-index: 3; }
+  .crest s {
+    position: absolute; width: 20px; height: 48px; border-radius: 6px; background: var(--gold);
+    top: 0; box-shadow: 0 -10px 0 #fff3a5;
+  }
+  .crest s:nth-child(1) { left: 2px; transform: rotate(-25deg); }
+  .crest s:nth-child(2) { left: 34px; }
+  .crest s:nth-child(3) { left: 66px; transform: rotate(25deg); }
+  .mapcard { position: absolute; left: 81px; width: 558px; height: 98px; background: var(--gold); border-radius: 17px; }
+  .mapcard i { position: absolute; inset: 3px; border-radius: 14px; }
+  .mapcard.open i { background: #174f4b; }
+  .mapcard.lock i { background: #112138; }
+  .mapcard.hot i { background: #87441e; }
+
+  .plate {
+    background: #1b3044; border: 1px solid var(--line); border-radius: 18px; padding: 12px;
+  }
+  .plate svg { width: 100%; height: auto; display: block; }
+  .modal {
+    width: min(100%, 420px); background: #112138; border: 3px solid #b38440;
+    border-radius: 22px; padding: 18px 18px 8px; box-shadow: 0 8px 0 rgba(0,0,0,.35);
+  }
+  .modal h3 { text-align: center; margin-top: 0; font-size: 28px; }
+  .choice {
+    margin: 8px 0; padding: 10px 12px; border-radius: 14px; border: 2px solid var(--gold);
+  }
+  .choice b { color: var(--gold); }
+  .choice span { display: block; color: var(--white); font-size: 14px; }
+  .btn {
+    margin: 8px 0; height: 48px; border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    background: #233b56; border: 2px solid #53718c; color: var(--white);
+  }
+  .btn.hot { background: #ac5420; border-color: #ffda79; color: #fff0ad; }
+  footer { color: var(--dim); font-size: 13px; padding: 22px 0 48px; }
+  @media (max-width: 900px) {
+    .cols, .cols.even, .cards, .cards.four, .device-row { grid-template-columns: 1fr; display: grid; }
+    .device-row { justify-items: center; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="cover">
+    <p class="eyebrow">LAST LORD</p>
+    <h1>最后的领主<span>荒境战役说明书</span></h1>
+    <p class="lede">竖屏守城。你移动领主去采矿，把三名英雄拖到路口或塔上，守住城门十波。下面的图按游戏里的颜色、文案和站位重绘，用来看界面和关卡设计。</p>
+    <nav class="toc">
+      <a href="#home">主界面</a>
+      <a href="#maps">两张关卡</a>
+      <a href="#battle">战斗画面</a>
+      <a href="#lord">领主与矿</a>
+      <a href="#heroes">英雄</a>
+      <a href="#towers">防御塔</a>
+      <a href="#foes">敌人与波次</a>
+      <a href="#perks">战技</a>
+      <a href="#end">胜负</a>
+      <a href="#controls">操作</a>
+    </nav>
+  </header>
+
+  <section id="home">
+    <h2><em>01</em>主界面</h2>
+    <div class="cols">
+      <figure>
+        <div class="bezel"><div class="clip"><div class="screen">
+          <svg viewBox="0 0 720 1280" width="720" height="1280" style="position:absolute;inset:0">
+            <rect width="720" height="1280" fill="#24354c"/>
+            <rect y="760" width="720" height="520" fill="#1a3144"/>
+            <ellipse cx="120" cy="430" rx="70" ry="120" fill="#466f38"/>
+            <ellipse cx="600" cy="480" rx="80" ry="130" fill="#466f38"/>
+            <ellipse cx="90" cy="620" rx="54" ry="90" fill="#2f5a30"/>
+            <ellipse cx="640" cy="700" rx="60" ry="100" fill="#2f5a30"/>
+            <path d="M250 180 C 300 360 180 520 360 760 L 430 760 C 520 520 420 340 470 180 Z" fill="#c6a15a" opacity=".55"/>
+            <rect x="300" y="980" width="120" height="70" rx="6" fill="#452a27"/>
+            <rect x="250" y="1040" width="220" height="18" fill="#9c552b"/>
+          </svg>
+          <div style="position:absolute;inset:0;background:rgba(8,24,43,.28)"></div>
+          <div class="panel" style="left:79px;top:134px;width:562px;height:264px;border-radius:34px"><i style="border-radius:30px"></i></div>
+          <div class="crest"><s></s><s></s><s></s></div>
+          <div class="t" style="left:80px;top:188px;width:560px;height:80px;font-size:54px;color:#ffd373;letter-spacing:.18em">最后的领主</div>
+          <div class="t" style="left:80px;top:268px;width:560px;height:40px;font-size:22px;letter-spacing:.28em">L A S T &nbsp; L O R D</div>
+          <div class="t" style="left:80px;top:318px;width:560px;height:40px;font-size:20px;color:#b7cae0">荒境战役 &nbsp;/&nbsp; 英雄等级 1</div>
+          <div class="mapcard open" style="top:832px"><i></i></div>
+          <div class="t" style="left:96px;top:832px;width:92px;height:98px;font-size:32px;color:#ffd373">01</div>
+          <div class="t" style="left:215px;top:838px;width:260px;height:44px;justify-content:flex-start;font-size:28px">青松峡谷</div>
+          <div class="t" style="left:215px;top:882px;width:280px;height:32px;justify-content:flex-start;font-size:16px;color:#b7cae0">林间单路 &nbsp;/&nbsp; 10 波</div>
+          <div class="t" style="left:500px;top:832px;width:120px;height:98px;color:#ffd373;font-size:22px">出战 ›</div>
+          <div class="mapcard lock" style="top:944px"><i></i></div>
+          <div class="t" style="left:96px;top:944px;width:92px;height:98px;font-size:32px;color:#b7cae0">02</div>
+          <div class="t" style="left:215px;top:950px;width:260px;height:44px;justify-content:flex-start;font-size:28px">赤枫双隘</div>
+          <div class="t" style="left:215px;top:994px;width:280px;height:32px;justify-content:flex-start;font-size:16px;color:#b7cae0">双路合流 &nbsp;/&nbsp; 10 波</div>
+          <div class="t" style="left:490px;top:944px;width:140px;height:98px;color:#b7cae0;font-size:20px">未解锁</div>
+          <div class="t" style="left:0;top:1067px;width:720px;height:40px;font-size:18px;color:#fff6db">移动领主采矿 · 拖动英雄布防 · 守住城门</div>
+        </div></div></div>
+        <figcaption>图 1　主界面。第二关在守住青松峡谷之前是锁住的。点未解锁会提示「先守住青松峡谷」。</figcaption>
+      </figure>
+      <div>
+        <p>游戏开在主界面，不直接进战场。标题下面写着当前英雄等级。等级从 1 显示起，每守住一关加 1，最高 10。这个等级会让英雄和领主的伤害永久提高，每级 5%。</p>
+        <p>两张关卡卡片靠屏幕下半。上半留给标题和背后的地形，所以主界面看起来比较空，信息都压在下方。</p>
+        <div class="note">底部一句把整局操作说完了：领主负责采矿，英雄负责布防，目标是城门。</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="maps">
+    <h2><em>02</em>两张关卡</h2>
+    <p>每关都是 10 波。差别在路。青松峡谷是一条弯路；赤枫双隘从北面分出左右两路，在城门前合成一条。</p>
+    <div class="cols even">
+      <figure class="plate">
+        <svg viewBox="0 0 520 760" role="img" aria-label="青松峡谷俯视">
+          <rect width="520" height="760" fill="#6f9e45"/>
+          <ellipse cx="70" cy="180" rx="46" ry="28" fill="#3f6a34"/><ellipse cx="450" cy="220" rx="50" ry="30" fill="#3f6a34"/>
+          <ellipse cx="60" cy="420" rx="40" ry="26" fill="#2f5a30"/><ellipse cx="470" cy="520" rx="48" ry="28" fill="#3f6a34"/>
+          <ellipse cx="80" cy="640" rx="36" ry="22" fill="#2f5a30"/><ellipse cx="450" cy="80" rx="34" ry="22" fill="#3f6a34"/>
+          <polyline points="310.2,62 300,81 288,101 275,120 261,140 247,159 234,178 222,198 211,217 203,237 197,256 194,275 194,295 197,314 202,334 210,353 220,372 232,392 246,411 259,430 273,450 287,469 299,489 309,508 317,527 323,547 326,566 326,586 323,605 318,624 310,644 299,663 287,682 274,702 260,721" fill="none" stroke="#e1b967" stroke-width="34" stroke-linejoin="round" stroke-linecap="round"/>
+          <polyline points="310.2,62 300,81 288,101 275,120 261,140 247,159 234,178 222,198 211,217 203,237 197,256 194,275 194,295 197,314 202,334 210,353 220,372 232,392 246,411 259,430 273,450 287,469 299,489 309,508 317,527 323,547 326,566 326,586 323,605 318,624 310,644 299,663 287,682 274,702 260,721" fill="none" stroke="#f2cd83" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/>
+          <rect x="286" y="28" width="48" height="28" rx="4" fill="#302b39"/>
+          <rect x="196" y="700" width="128" height="28" rx="3" fill="#8c9db3"/>
+          <rect x="230" y="688" width="60" height="22" fill="#452a27"/>
+          <g font-size="15" font-family="Microsoft YaHei, sans-serif">
+            <g transform="translate(96,295)"><circle r="16" fill="#485537"/><circle r="11" fill="#cab997"/><text y="28" text-anchor="middle" fill="#071424">箭塔</text></g>
+            <g transform="translate(337,256)"><circle r="16" fill="#485537"/><circle r="11" fill="#cab997"/><text y="-22" text-anchor="middle" fill="#071424">雷塔</text></g>
+            <g transform="translate(101,489)"><circle r="16" fill="#485537"/><circle r="11" fill="#cab997"/><text y="28" text-anchor="middle" fill="#071424">冰塔</text></g>
+            <g transform="translate(429,489)"><circle r="16" fill="#485537"/><circle r="11" fill="#cab997"/><text y="28" text-anchor="middle" fill="#071424">火炮</text></g>
+            <g transform="translate(67,644)"><rect x="-28" y="-12" width="56" height="22" rx="8" fill="#071424"/><text y="4" text-anchor="middle" fill="#7bf9ff">+5</text></g>
+            <g transform="translate(453,372)"><rect x="-30" y="-12" width="60" height="22" rx="8" fill="#071424"/><text y="4" text-anchor="middle" fill="#7bf9ff">+10</text></g>
+            <g transform="translate(181,101)"><rect x="-30" y="-12" width="60" height="22" rx="8" fill="#071424"/><text y="4" text-anchor="middle" fill="#7bf9ff">+20</text></g>
+            <text x="260" y="748" text-anchor="middle" fill="#fff6db">城门</text>
+            <text x="360" y="52" fill="#fff6db">出生</text>
+          </g>
+        </svg>
+        <figcaption>图 2　青松峡谷。一条路从北面弯到城门。三座矿在路的两侧，富矿在最北。</figcaption>
+      </figure>
+      <figure class="plate">
+        <svg viewBox="0 0 520 760" role="img" aria-label="赤枫双隘俯视">
+          <rect width="520" height="760" fill="#b79248"/>
+          <ellipse cx="70" cy="160" rx="44" ry="26" fill="#74523b"/><ellipse cx="450" cy="190" rx="48" ry="28" fill="#8a5a32"/>
+          <ellipse cx="64" cy="400" rx="40" ry="24" fill="#74523b"/><ellipse cx="462" cy="470" rx="46" ry="26" fill="#8a5a32"/>
+          <ellipse cx="78" cy="620" rx="36" ry="22" fill="#5c4030"/><ellipse cx="450" cy="90" rx="34" ry="20" fill="#8a5a32"/>
+          <polyline points="104,62 110,81 118,101 126,120 133,140 138,159 141,178 140,198 136,217 129,237 122,256 114,275 107,295 118,314 132,334 149,353 168,372 186,392 204,411 221,430 235,450 248,469 260,489 260,508 260,527 260,547 260,566 260,586 260,605 260,624 260,644 260,663 260,682 260,702 260,721" fill="none" stroke="#a55c35" stroke-width="30" stroke-linejoin="round"/>
+          <polyline points="416,62 410,81 402,101 394,120 387,140 382,159 380,178 380,198 384,217 391,237 398,256 406,275 413,295 402,314 388,334 371,353 353,372 334,392 316,411 300,430 285,450 272,469 260,489 260,508 260,527 260,547 260,566 260,586 260,605 260,624 260,644 260,663 260,682 260,702 260,721" fill="none" stroke="#de9454" stroke-width="30" stroke-linejoin="round"/>
+          <rect x="80" y="28" width="48" height="26" rx="4" fill="#302b39"/>
+          <rect x="392" y="28" width="48" height="26" rx="4" fill="#302b39"/>
+          <rect x="196" y="700" width="128" height="28" rx="3" fill="#8c9db3"/>
+          <rect x="230" y="688" width="60" height="22" fill="#452a27"/>
+          <g font-size="15" font-family="Microsoft YaHei, sans-serif" fill="#071424">
+            <g transform="translate(212,295)"><circle r="16" fill="#485537"/><circle r="11" fill="#ffbd46"/><text y="28" text-anchor="middle">箭塔</text></g>
+            <g transform="translate(308,295)"><circle r="16" fill="#485537"/><circle r="11" fill="#ffbd46"/><text y="28" text-anchor="middle">雷塔</text></g>
+            <g transform="translate(101,489)"><circle r="16" fill="#485537"/><circle r="11" fill="#cab997"/><text y="28" text-anchor="middle">冰塔</text></g>
+            <g transform="translate(429,489)"><circle r="16" fill="#485537"/><circle r="11" fill="#cab997"/><text y="28" text-anchor="middle">火炮</text></g>
+            <g transform="translate(67,644)"><rect x="-28" y="-12" width="56" height="22" rx="8" fill="#071424"/><text y="4" text-anchor="middle" fill="#7bf9ff">+5</text></g>
+            <g transform="translate(453,372)"><rect x="-30" y="-12" width="60" height="22" rx="8" fill="#071424"/><text y="4" text-anchor="middle" fill="#7bf9ff">+10</text></g>
+            <g transform="translate(260,101)"><rect x="-30" y="-12" width="60" height="22" rx="8" fill="#071424"/><text y="4" text-anchor="middle" fill="#7bf9ff">+20</text></g>
+            <text x="260" y="748" text-anchor="middle" fill="#fff6db">合流后进城门</text>
+          </g>
+        </svg>
+        <figcaption>图 3　赤枫双隘。左右两路在城门北侧合流。箭塔和雷塔改站在合流口两侧，富矿挪到正北。</figcaption>
+      </figure>
+    </div>
+    <p>第二关的怪更厚，血量大约是第一关的 1.3 倍，每波人数也多 2 个。进关时会提示：双路来袭，把英雄拖到路口或驻塔。</p>
+  </section>
+
+  <section id="battle">
+    <h2><em>03</em>战斗画面</h2>
+    <div class="device-row">
+      <figure>
+        <div class="bezel"><div class="clip"><div class="screen">
+          <svg class="field" viewBox="0 0 520 760">
+            <rect width="520" height="760" fill="#6f9e45"/>
+            <ellipse cx="48" cy="160" rx="40" ry="26" fill="#3d6832"/><ellipse cx="470" cy="200" rx="42" ry="26" fill="#3d6832"/>
+            <ellipse cx="40" cy="430" rx="36" ry="24" fill="#2f5530"/><ellipse cx="486" cy="500" rx="40" ry="24" fill="#3d6832"/>
+            <polyline points="310,62 288,101 261,140 234,178 211,217 197,256 194,295 210,353 246,411 287,469 317,527 326,586 310,644 274,702 260,721" fill="none" stroke="#e1b967" stroke-width="36" stroke-linejoin="round"/>
+            <rect x="286" y="24" width="50" height="30" fill="#302b39"/>
+            <rect x="200" y="704" width="120" height="26" fill="#8c9db3"/>
+            <rect x="232" y="692" width="56" height="20" fill="#452a27"/>
+            <g font-family="Microsoft YaHei, sans-serif" font-size="13">
+              <g transform="translate(96,295)"><circle r="18" fill="#485537"/><circle r="12" fill="#cab997"/><rect x="-22" y="16" width="44" height="16" rx="5" fill="#071424cc"/><text y="28" text-anchor="middle" fill="#ffd373">箭塔 1</text></g>
+              <g transform="translate(337,256)"><circle r="18" fill="#485537"/><circle r="12" fill="#cab997"/><rect x="-22" y="-30" width="44" height="16" rx="5" fill="#071424cc"/><text y="-18" text-anchor="middle" fill="#ffd373">雷塔 1</text></g>
+              <g transform="translate(101,489)"><circle r="18" fill="#485537"/><circle r="12" fill="#cab997"/><rect x="-22" y="16" width="44" height="16" rx="5" fill="#071424cc"/><text y="28" text-anchor="middle" fill="#ffd373">冰塔 1</text></g>
+              <g transform="translate(429,489)"><circle r="18" fill="#485537"/><circle r="12" fill="#cab997"/><rect x="-22" y="16" width="44" height="16" rx="5" fill="#071424cc"/><text y="28" text-anchor="middle" fill="#ffd373">火炮 1</text></g>
+              <g transform="translate(67,644)"><rect x="-36" y="-12" width="72" height="22" rx="8" fill="#071424"/><text y="4" text-anchor="middle" fill="#7bf9ff">+5 / 秒</text></g>
+              <g transform="translate(453,300)"><rect x="-38" y="-12" width="76" height="22" rx="8" fill="#071424"/><text y="4" text-anchor="middle" fill="#7bf9ff">+10 / 秒</text></g>
+              <g transform="translate(150,120)"><rect x="-38" y="-12" width="76" height="22" rx="8" fill="#071424"/><text y="4" text-anchor="middle" fill="#7bf9ff">+20 / 秒</text></g>
+              <g transform="translate(275,130)">
+                <rect x="-36" y="-28" width="72" height="8" rx="3" fill="#071424"/><rect x="-34" y="-26" width="40" height="4" rx="2" fill="#fb553d"/>
+                <text y="-32" text-anchor="middle" fill="#ffd373">首领</text>
+                <circle r="16" fill="#5a3428"/><circle cy="-6" r="8" fill="#c4553a"/>
+              </g>
+              <g transform="translate(234,190)">
+                <rect x="-20" y="-22" width="40" height="7" rx="2" fill="#071424"/><rect x="-18" y="-20" width="22" height="3" fill="#fb553d"/>
+                <circle r="9" fill="#6b442c"/>
+              </g>
+              <g transform="translate(203,250)">
+                <rect x="-20" y="-24" width="40" height="7" rx="2" fill="#071424"/><rect x="-18" y="-22" width="28" height="3" fill="#fb553d"/>
+                <ellipse cy="6" rx="12" ry="6" fill="#8a8f98"/><circle r="8" fill="#6b442c"/>
+              </g>
+              <g transform="translate(194,310)">
+                <rect x="-24" y="-26" width="48" height="8" rx="2" fill="#071424"/><rect x="-22" y="-24" width="30" height="4" fill="#fb553d"/>
+                <text y="-30" text-anchor="middle" fill="#ffd373">精英</text>
+                <circle r="12" fill="#7a3b32"/>
+              </g>
+              <g transform="translate(260,450)"><circle r="14" fill="#ffdb5a"/><circle r="10" fill="#2862ca"/></g>
+              <g transform="translate(356,390)"><circle r="14" fill="#ffdb5a"/><circle r="10" fill="#863f79"/></g>
+              <g transform="translate(164,340)"><circle r="14" fill="#ffdb5a"/><circle r="10" fill="#226755"/></g>
+              <g transform="translate(390,530)"><circle r="16" fill="#ffff81"/><circle r="11" fill="#a07635"/><text y="-20" text-anchor="middle" fill="#ffd373">领主</text></g>
+              <g transform="translate(260,735)">
+                <rect x="-70" y="-16" width="140" height="18" rx="5" fill="#071424"/>
+                <rect x="-68" y="-14" width="100" height="14" rx="4" fill="#30b770"/>
+              </g>
+            </g>
+          </svg>
+          <div class="panel hud"><i></i></div>
+          <div class="t" style="left:29px;top:28px;width:86px;height:77px;color:#7cf4ff;font-size:22px">矿石</div>
+          <div class="t" style="left:114px;top:28px;width:110px;height:76px;justify-content:flex-start;font-size:32px">86</div>
+          <div class="t" style="left:230px;top:28px;width:260px;height:76px;color:#ffd373;font-size:26px">第 4 / 10 波</div>
+          <div class="speed"><i></i></div>
+          <div class="t" style="left:508px;top:37px;width:86px;height:62px;font-size:26px;z-index:3">×1</div>
+          <div class="pause-ico"></div><div class="pause-ico b"></div>
+          <div class="xp"><b></b></div>
+          <div class="upgrade"><i></i></div>
+          <div class="t" style="left:399px;top:1023px;width:304px;height:83px;z-index:3;color:#fff0ad;font-size:26px">升级火炮　80</div>
+          <div class="dock"></div>
+          <div class="hero k" style="left:14px"><i></i></div>
+          <div class="hero m" style="left:188px"><i></i></div>
+          <div class="hero a" style="left:362px"><i></i></div>
+          <div class="hero r" style="left:536px"><i></i></div>
+          <div class="t" style="left:14px;top:1146px;width:164px;height:48px;z-index:3;font-size:26px">骑士</div>
+          <div class="t" style="left:14px;top:1196px;width:164px;height:40px;z-index:3;color:#ffd373;font-size:20px">震地</div>
+          <div class="t" style="left:188px;top:1146px;width:164px;height:48px;z-index:3;font-size:26px">法师</div>
+          <div class="t" style="left:188px;top:1196px;width:164px;height:40px;z-index:3;color:#ffd373;font-size:20px">火雨</div>
+          <div class="t" style="left:362px;top:1146px;width:164px;height:48px;z-index:3;font-size:26px">射手</div>
+          <div class="t" style="left:362px;top:1196px;width:164px;height:40px;z-index:3;color:#ffd373;font-size:20px">齐射</div>
+          <div class="t" style="left:536px;top:1146px;width:164px;height:48px;z-index:3;font-size:26px">骑乘</div>
+          <div class="t" style="left:536px;top:1196px;width:164px;height:40px;z-index:3;color:#ffd373;font-size:20px">战马</div>
+          <span class="pin" style="left:168px;top:46px">1</span>
+          <span class="pin" style="left:470px;top:46px">2</span>
+          <span class="pin" style="left:548px;top:28px">3</span>
+          <span class="pin" style="left:676px;top:28px">4</span>
+          <span class="pin" style="left:348px;top:108px">5</span>
+          <span class="pin" style="left:250px;top:930px">6</span>
+          <span class="pin" style="left:560px;top:1008px">7</span>
+          <span class="pin" style="left:20px;top:1128px">8</span>
+        </div></div></div>
+        <figcaption>图 4　第 4 波中段。领主站在火炮旁，所以右下出现升级按钮。青圈是英雄，金圈是领主。</figcaption>
+      </figure>
+      <ol class="legend">
+        <li><span class="n">1</span><span>矿石。开局 50。靠近矿自动涨，不必点击采集。</span></li>
+        <li><span class="n">2</span><span>当前波次，固定 10 波。</span></li>
+        <li><span class="n">3</span><span>倍速。点一下在 ×1 和 ×2 之间切换。</span></li>
+        <li><span class="n">4</span><span>暂停。暂停里可以开关音效。</span></li>
+        <li><span class="n">5</span><span>经验。条满就暂停，三选一战技。击杀才涨经验。</span></li>
+        <li><span class="n">6</span><span>城门血条，画在城门头顶。受伤时变红。初始 500。</span></li>
+        <li><span class="n">7</span><span>走近塔或城门才出现。塔显示升级和花费，城门显示维修。</span></li>
+        <li><span class="n">8</span><span>底部四个按钮。前三个是英雄，第四个是上马。拖动布阵，轻点放技能。</span></li>
+      </ol>
+    </div>
+    <p>每波开始前有 6 秒准备，画面中间会出现绿色条「迎战第 N 波」。点那条可以立刻出怪。准备时间领主仍然能采矿、布英雄。</p>
+  </section>
+
+  <section id="lord">
+    <h2><em>04</em>领主、矿和马</h2>
+    <div class="cols">
+      <div>
+        <p>在空地上按住拖动，会出现摇杆，领主跟着走。键盘用 W A S D，效果一样。领主自己也会打很近的敌人，伤害不高，主要职责是赶路和站桩采矿。</p>
+        <p>三座矿的产量是每秒 5、10、20。人必须站在矿旁边才会进账。右下角第四个按钮是战马，骑上之后移动速度翻倍，方便在富矿和城门之间来回。再点一次下马。</p>
+        <h3>狼骑兵会打断采矿</h3>
+        <p>从第 2 波起会刷狼骑兵。他们跑到领主身边时，采集会停，并提示「狼骑兵打断了采矿」。处理办法写在第 2 波的提示里：射手优先迎击。</p>
+      </div>
+      <div class="note">
+        <b style="color:#ffd373">采矿效率</b>
+        <p style="margin-top:8px">站在矿上时，右下会写「采集中　+N / 秒」。选了战技「精炼」之后，这个数字再提高 35%。</p>
+        <p>富矿在地图北端，离城门最远。第一关开局可以先吃路边的 +5 或 +10，等有马、有人看家，再去守 +20。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="heroes">
+    <h2><em>05</em>三名英雄</h2>
+    <p>英雄有两种放法。按住底部头像或场上的人拖走，松手就部署到那个位置；松手时若落在某座塔上，改为驻塔。驻塔后这个英雄不再自己输出，塔的伤害变为 1.7 倍。一座塔同时只留一名英雄，后来的会把先驻的挤下去。</p>
+    <p>不拖、只是轻点头像，会放技能。冷却 18 秒，场上没敌人时放不出去。</p>
+    <div class="cards">
+      <article class="card" style="border-color:#7eb6ff">
+        <div class="swatch" style="background:#295f9a"></div>
+        <b>骑士 · 震地</b>
+        <span>不驻塔时站在路口，最多拦住 3 个敌人，被挡住的几乎走不动。</span>
+        <span>技能：全体减速 4 秒，并造成一小段伤害。</span>
+      </article>
+      <article class="card" style="border-color:#e7a0d4">
+        <div class="swatch" style="background:#863f79"></div>
+        <b>法师 · 火雨</b>
+        <span>射程中等，攻击带一小圈溅射。适合驻在火炮上，火炮本身也是溅射。</span>
+        <span>技能：打中身边一片敌人，伤害高，并点燃数秒。</span>
+      </article>
+      <article class="card" style="border-color:#8ddec4">
+        <div class="swatch" style="background:#226755"></div>
+        <b>射手 · 齐射</b>
+        <span>三人里射程最远，单发伤害最低。用来提前点掉跑得快的狼骑兵。</span>
+        <span>技能：全体受伤。若已经凑出冰爆箭雨，这次齐射更痛，还会减速。</span>
+      </article>
+    </div>
+  </section>
+
+  <section id="towers">
+    <h2><em>06</em>四座塔和城门</h2>
+    <p>走到塔旁边，右下出现升级按钮。每座塔从 1 级升到 5 级，花费依次是 80、130、180、230 矿石。满级后按钮变成「已满级」。等级越高，塔打得越疼，射程也略远。</p>
+    <div class="cards four">
+      <article class="card"><b>箭塔</b><span>稳定的单目标。战技「连射」会让它和射手多打一个目标。「寒冰」会给普通攻击挂上短暂减速。</span></article>
+      <article class="card"><b>火炮</b><span>伤害最高，打得稍慢，命中后溅射周围。失败结算会建议：先升级火炮，再让法师驻上去。</span></article>
+      <article class="card"><b>冰塔</b><span>单发伤害最低，但每一击都减速。放在弯道或合流口，用来拖时间。</span></article>
+      <article class="card"><b>雷塔</b><span>伤害和箭塔同一档，命中带一小圈范围。第二关它和箭塔一起守在两路汇合的地方。</span></article>
+    </div>
+    <h3>城门</h3>
+    <p>城门初始 500 点。敌人走到路的尽头就算漏怪：普通敌人和狼骑兵各扣 32，精英扣 155，首领扣 1200。首领只要漏一只，基础城门就守不住。</p>
+    <p>领主走到城门前，可以花 40 矿石维修，回复 130，不能超过上限。血是满的时候按钮写「城门完好」。</p>
+  </section>
+
+  <section id="foes">
+    <h2><em>07</em>敌人与十波</h2>
+    <div class="cards four">
+      <article class="card"><b>普通</b><span>路上的大多数。漏到城门扣 32。没有头顶称号。</span></article>
+      <article class="card"><b>狼骑兵</b><span>第 2 波开始出现，跑得快、血偏少。靠近领主会打断采矿。头顶没有单独称号，身体带狼。</span></article>
+      <article class="card"><b>精英</b><span>第 5 波的最后一只。血厚、走得慢。漏怪扣 155。头顶写「精英」。</span></article>
+      <article class="card"><b>首领</b><span>第 10 波的最后一只，也就是提示里的「领主克星」。血很厚。漏怪扣 1200。头顶写「首领」。</span></article>
+    </div>
+    <table>
+      <thead><tr><th>波次</th><th>青松峡谷</th><th>赤枫双隘</th><th>这一波要看什么</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>11</td><td>13</td><td>熟悉站位，先把矿石滚起来</td></tr>
+        <tr><td>2</td><td>13</td><td>15</td><td>狼骑兵开始出现</td></tr>
+        <tr><td>5</td><td>19</td><td>21</td><td>最后一只是精英</td></tr>
+        <tr><td>10</td><td>29</td><td>31</td><td>最后一只是首领</td></tr>
+      </tbody>
+    </table>
+    <p>两波之间自动进入 6 秒准备。第 10 波清完才算守住。中途城门归零就是失败，停在当前波。</p>
+  </section>
+
+  <section id="perks">
+    <h2><em>08</em>战技</h2>
+    <div class="cols">
+      <figure>
+        <div class="modal">
+          <h3>选择战技</h3>
+          <p style="text-align:center;color:#b7cae0;margin-top:0">寒冰 + 连射 = 冰爆箭雨</p>
+          <div class="choice" style="background:#295f9a"><b>寒冰　Lv.1</b><span>攻击减速敌人</span></div>
+          <div class="choice" style="background:#863f79"><b>连射　Lv.1</b><span>射手与箭塔额外射击</span></div>
+          <div class="choice" style="background:#226755"><b>锻钢　Lv.1</b><span>全部伤害 +20%</span></div>
+        </div>
+        <figcaption>图 5　经验条满了之后的三选一。每次从六项里抽三项，已经选过的可以再出现，等级继续加。</figcaption>
+      </figure>
+      <div>
+        <table>
+          <thead><tr><th>战技</th><th>效果</th></tr></thead>
+          <tbody>
+            <tr><td>寒冰</td><td>攻击会减速</td></tr>
+            <tr><td>连射</td><td>射手和箭塔会多打一个目标</td></tr>
+            <tr><td>锻钢</td><td>全部伤害 +20%，可叠加</td></tr>
+            <tr><td>精炼</td><td>采矿效率 +35%</td></tr>
+            <tr><td>急速</td><td>攻击速度 +20%</td></tr>
+            <tr><td>筑城</td><td>立刻修 180，城门上限 +100</td></tr>
+          </tbody>
+        </table>
+        <div class="note">寒冰和连射都至少拿过一次之后，会合成「冰爆箭雨」：之后每 6 秒自动对全场减速并造成一段伤害。合成时画面上会单独提示。</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="end">
+    <h2><em>09</em>胜负</h2>
+    <div class="cols even">
+      <div class="modal">
+        <h3>峡谷守住了</h3>
+        <p style="text-align:center">青松峡谷 · 第 10 波 · 击杀 186</p>
+        <p style="text-align:center;color:#b7cae0">英雄等级 2 · 永久伤害 +5%</p>
+        <div class="btn hot">前往赤枫双隘</div>
+        <div class="btn">重新开始</div>
+        <div class="btn">选择关卡</div>
+      </div>
+      <div class="modal">
+        <h3>城门失守</h3>
+        <p style="text-align:center">青松峡谷 · 第 6 波 · 击杀 74</p>
+        <p style="text-align:center;color:#b7cae0">试试先升级火炮，再让法师驻塔</p>
+        <div class="btn hot">重试本关</div>
+        <div class="btn">返回第一关</div>
+        <div class="btn">选择关卡</div>
+      </div>
+    </div>
+    <p>守住第一关会解锁第二关，并升 1 级英雄等级。第二关守住时标题变成「两关告捷！」。失败不会掉已经拿到的等级。暂停时的面板用同一张版式，主按钮是「继续守城」。</p>
+  </section>
+
+  <section id="controls">
+    <h2><em>10</em>操作</h2>
+    <table>
+      <thead><tr><th>你想做的事</th><th>怎么做</th></tr></thead>
+      <tbody>
+        <tr><td>移动领主</td><td>在空地上按住拖动，或按 W A S D</td></tr>
+        <tr><td>部署英雄</td><td>拖底部头像或场上的英雄，在路面上松手</td></tr>
+        <tr><td>驻塔</td><td>把英雄拖到塔上松手。塔的名字会提示「已驻塔，强化攻击」</td></tr>
+        <tr><td>放技能</td><td>轻点底部头像，不要拖动</td></tr>
+        <tr><td>上马 / 下马</td><td>点右下角「骑乘」</td></tr>
+        <tr><td>升级或修门</td><td>走到塔或城门旁，点右下金色按钮</td></tr>
+        <tr><td>提前开波</td><td>准备阶段点中间的绿色倒计时</td></tr>
+        <tr><td>倍速、暂停</td><td>右上角 ×1，再往右是两道竖条</td></tr>
+        <tr><td>返回</td><td>Esc。主界面再按一次会退出</td></tr>
+      </tbody>
+    </table>
+    <div class="note">开局最顺的顺序：领主先去采矿，射手看着路，火炮升一级，法师驻到火炮上。第 5 波之前留一点矿石修门。首领不要漏。</div>
+  </section>
+
+  <footer>最后的领主 · 荒境战役。图中的布局、颜色和按钮文字与游戏界面一致，地形做了简化，方便看清路、塔和矿。</footer>
+</div>
+</body>
+</html>
