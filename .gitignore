@@ -1,5 +1,4 @@
 .gradle/
-**/build/
 node_modules/
 local.properties
 .idea/
@@ -9,7 +8,11 @@ Temp/
 .utmp/
 UserSettings/
 obj/
-Build/
+**/build/
+!/Build/
+/Build/*
+!/Build/*.apk
+!/Build/*.zip
 *.csproj
 *.sln
 *.slnx
