@@ -1,19 +1,26 @@
 using UnityEngine;
 using static UnityEngine.Mathf;
 using V=UnityEngine.Vector2;
+// Input and game flow. One archer hero: drag anywhere to walk, she shoots on her own, mines at
+// the carts and builds by standing on the dashed markers. The camera follows her.
 public partial class Frontier {
     enum ScreenMode {Home,Play,Pause}
     ScreenMode mode;
     float H,scale,top,bottom,speed=1,notice;
-    int drag=-1,stick=-99,finger=-99,rank;
-    V pointer,origin,from,motion;
-    bool moved,settled,buildMode,stickMoved,sound=true;
+    int stick=-99,rank,tip;
+    V origin,motion;
+    bool settled,stickMoved,sound=true;
     Font font;
     AudioSource speaker;
     AudioClip[] clips=new AudioClip[5];
     string message;
-    const string Stage="青松峡谷";
-    string[] names={"骑士","法师","射手"},skills={"震地","火雨","齐射"},posts={"箭塔","火炮","冰塔","火焰塔"};
+    readonly string[] posts={"箭塔","火炮","冰塔","火焰塔"};
+    readonly string[] tips={
+        "拖动屏幕移动射手，她会自动射击射程内最近的敌人",
+        "矿石够时地上会出现虚线框，站上去停一下就能建塔",
+        "站到矿车旁边自动采矿，越远的矿产得越多",
+        "敌人扎堆时点右下角头像，释放齐射"
+    };
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot(){
         if(!FindAnyObjectByType<Frontier>())new GameObject("Last Lord").AddComponent<Frontier>();
@@ -35,30 +42,30 @@ public partial class Frontier {
             }
             clips[i]=AudioClip.Create("tone",n,1,22050,false);clips[i].SetData(wave,0);
         }
-        StartMap();mode=ScreenMode.Home;
+        StartMap(0);mode=ScreenMode.Home;
     }
     void Play(int i){if(sound)speaker.PlayOneShot(clips[i]);}
-    void StartMap(){
-        game=new Siege(0,rank,Random.Range(0,1000000));
+    void StartMap(int stage){
+        game=new Siege(stage,rank,Random.Range(0,1000000));
         game.shot=(a,b,k)=>Effect(a,b,k);
         game.burst=(p,k)=>Effect(p,p,k,true);
-        ResetTouch();fx=0;System.Array.Clear(effects,0,effects.Length);
-        mode=ScreenMode.Play;settled=false;speed=1;buildMode=false;
-        Say("按住空地拖动领主，靠近矿车自动采矿",5);
+        ResetTouch();fx=0;System.Array.Clear(effects,0,effects.Length);System.Array.Clear(arrows,0,arrows.Length);
+        mode=ScreenMode.Play;settled=false;speed=1;tip=0;notice=0;turn=game.face;
+        Follow(0,true);
     }
-    void ResetTouch(){drag=-1;finger=stick=-99;motion=V.zero;}
+    void ResetTouch(){stick=-99;motion=V.zero;}
     void Say(string text,float duration=2.4f){message=text;notice=duration;}
     void Layout(){
         scale=Screen.width/720f;H=Screen.height/scale;
         top=(Screen.height-Screen.safeArea.yMax)/scale+12;
-        bottom=H-Screen.safeArea.yMin/scale-156;
-        Fit(bottom-10);
+        bottom=H-Screen.safeArea.yMin/scale;
+        Fit();
     }
     bool Finished=>game.phase==Siege.Phase.Won||game.phase==Siege.Phase.Lost;
     bool Active=>mode==ScreenMode.Play&&!Finished&&game.phase!=Siege.Phase.Choice;
     void OnApplicationPause(bool pause){if(pause&&Active){mode=ScreenMode.Pause;ResetTouch();}}
     void Update(){
-        Layout();Frame();float dt=Min(Time.unscaledDeltaTime,.08f);
+        Layout();Frame();float dt=Min(Time.unscaledDeltaTime,.08f);notice-=dt;
         if(Input.GetKeyDown(KeyCode.Escape)){
             if(mode==ScreenMode.Home)Application.Quit();
             else if(mode==ScreenMode.Pause)mode=ScreenMode.Play;
@@ -66,7 +73,6 @@ public partial class Frontier {
             else if(Finished)mode=ScreenMode.Home;
             ResetTouch();
         }
-        if(Active&&Input.GetKeyDown(KeyCode.M))Mount(!game.mounted);
         if(Input.touchCount>0){
             for(int i=0;i<Input.touchCount;i++){
                 var t=Input.GetTouch(i);
@@ -77,15 +83,21 @@ public partial class Frontier {
         }
         if(Active){
             if(stick==-99)motion=new V((Input.GetKey(KeyCode.D)?1:0)-(Input.GetKey(KeyCode.A)?1:0),(Input.GetKey(KeyCode.W)?1:0)-(Input.GetKey(KeyCode.S)?1:0));
+            if(Input.GetKeyDown(KeyCode.Space))Volley();
             int old=game.gate,ore=(int)(game.ore/10),wave=game.wave;
-            notice-=dt;
+            int[] levels=new int[4];for(int i=0;i<4;i++)levels[i]=game.towers[i].level;
             int ticks=CeilToInt(dt*speed*45);
             for(int i=0;i<ticks;i++)game.Step(dt*speed/ticks,motion);
-            if(game.gate<old)Play(3);
+            for(int i=0;i<4;i++)if(game.towers[i].level>levels[i]){
+                Play(2);Say(levels[i]==0?posts[i]+"建造完成":posts[i]+"升到 "+game.towers[i].level+" 级");
+            }
+            if(game.gate>old){Play(2);Say("城门已修复");}
+            else if(game.gate<old)Play(3);
             if((int)(game.ore/10)>ore)Play(2);
             if(wave!=game.wave){
-                Play(1);Say(game.wave==10?"最后一波  ·  食人魔首领出洞":game.wave==5?"第五波  ·  兽人精英来袭":game.wave==2?"狼骑兵会打断采矿，射手优先射击":"第 "+game.wave+" 波来袭");
+                Play(1);Say(game.wave==10?"最后一波  ·  食人魔首领出洞":game.wave==5?"第五波  ·  兽人精英来袭":game.wave==2?"狼骑兵会打断采矿，先射倒它们":"第 "+game.wave+" 波来袭");
             }
+            if(notice<=0&&tip<tips.Length&&game.wave<=1)Say(tips[tip++],4);
             if(!Active){
                 ResetTouch();
                 if(game.phase==Siege.Phase.Choice)Play(2);
@@ -96,49 +108,41 @@ public partial class Frontier {
                 }
             }
         }
+        Follow(dt);
         Paint(Active?dt*speed:0);
     }
-    void Mount(bool on){
-        if(game.mounted==on)return;
-        game.mounted=on;Play(0);Say(on?"骑乘中  ·  移动速度翻倍，点领主下马":"已下马");
-    }
-    void Upgrade(){
-        if(game.Buy()){Play(2);Say(game.Near()==4?"城门已修复":"工事已加固");}
-        else {Play(3);Say(game.Near()==4&&game.gate>=game.Hp?"城门完好":"矿石不足或已满级");}
+    void Volley(){
+        if(game.skill>0){Say("齐射冷却中");return;}
+        if(game.enemies.Count==0){Say("等待敌军进入战场");return;}
+        game.Cast();Play(1);Say("齐射！");
     }
     float Mid=>H*.5f;
-    float MenuY=>Min(bottom-200,H*.62f);
+    float MenuY=>Min(bottom-330,H*.6f);
     // Hit areas shared with Hud.cs.
-    Rect SpeedButton=>new Rect(560,top+4,66,62);
-    Rect PauseButton=>new Rect(636,top+4,72,62);
-    Rect ReadyButton=>new Rect(210,top+90,300,60);
-    Rect Card(int i)=>new Rect(12+i*172,bottom+2,162,132);
-    Rect Hammer=>new Rect(550,bottom-16,158,158);
-    V HorseTag=>Pixel(horse,2.15f);
-    Rect Bubble(){
-        int at=game.Near();if(at<0)return Rect.zero;
-        V p=at==4?GateBar-V.up*52:Pixel(game.towers[at].p)-V.up*((TowerHeight(at)+22)*zoom);
-        return new Rect(Clamp(p.x-80,8,552),p.y-28,160,54);
-    }
+    Rect PauseButton=>new Rect(14,top,64,60);
+    Rect SpeedButton=>new Rect(86,top,64,60);
+    Rect ReadyButton=>new Rect(230,top+104,260,54);
+    V SkillButton=>new V(636,bottom-104);
+    const float SkillRadius=64;
     V GateBar=>OnScreen(new V(ArtW/2,1345));
     void Handle(int id,V px,bool down,bool up,bool cancel){
         V p=new V(px.x/scale,H-px.y/scale);
         bool In(float x,float y,float w,float h)=>new Rect(x,y,w,h).Contains(p);
-        if(cancel){if(stick==id||finger==id)ResetTouch();return;}
+        if(cancel){if(stick==id)ResetTouch();return;}
         if(down){
             if(mode==ScreenMode.Home){
-                if(In(110,MenuY,500,112)){StartMap();Play(0);}
+                if(In(110,MenuY,500,112)){StartMap(0);Play(0);}
                 return;
             }
             if(mode==ScreenMode.Pause||Finished){
                 bool paused=mode==ScreenMode.Pause;
                 if(In(127,Mid-24,466,84)){
-                    if(paused)mode=ScreenMode.Play;else StartMap();
+                    if(paused)mode=ScreenMode.Play;else StartMap(game.map);
                     Play(0);
                 }else if(In(127,Mid+74,466,78)){
-                    if(paused)StartMap();else{StartMap();mode=ScreenMode.Home;}
+                    if(paused)StartMap(game.map);else{StartMap(game.map);mode=ScreenMode.Home;}
                     Play(0);
-                }else if(paused&&In(127,Mid+166,466,78)){StartMap();mode=ScreenMode.Home;}
+                }else if(paused&&In(127,Mid+166,466,78)){StartMap(game.map);mode=ScreenMode.Home;}
                 else if(paused&&In(210,Mid+254,300,68)){
                     sound=!sound;PlayerPrefs.SetInt("sound",sound?1:0);PlayerPrefs.Save();Play(0);
                 }
@@ -153,43 +157,15 @@ public partial class Frontier {
             }
             if(PauseButton.Contains(p)){mode=ScreenMode.Pause;ResetTouch();return;}
             if(SpeedButton.Contains(p)){speed=3-speed;Play(0);return;}
-            if(V.Distance(p,Hammer.center)<76){
-                if(game.Near()>=0)Upgrade();
-                else {buildMode=!buildMode;Play(0);Say(buildMode?"走到发光的塔楼或城门旁即可升级":"已收起建造");}
-                return;
-            }
-            if(game.Near()>=0&&Bubble().Contains(p)){Upgrade();return;}
+            if(V.Distance(p,SkillButton)<SkillRadius+8){Volley();return;}
             if(game.phase==Siege.Phase.Ready&&ReadyButton.Contains(p)){game.wait=0;return;}
-            if(finger==-99)for(int i=0;i<3;i++){
-                if(Card(i).Contains(p)||V.Distance(p,HeroCenter(i))<46*zoom){
-                    finger=id;drag=i;pointer=from=p;moved=false;return;
-                }
-            }
-            if(!game.mounted&&(V.Distance(p,Pixel(horse,.8f))<62*zoom||new Rect(HorseTag.x-95,HorseTag.y-30,190,58).Contains(p))){Mount(true);return;}
-            if(p.y<bottom-10&&stick==-99){origin=p;stick=id;stickMoved=false;}
+            if(stick==-99){origin=p;stick=id;stickMoved=false;}
         }
         if(id==stick){
             V v=p-origin;
             if(v.magnitude>14)stickMoved=true;
             motion=up?V.zero:V.ClampMagnitude(new V(v.x,-v.y)/72,1);
-            if(up){
-                stick=-99;
-                if(!stickMoved&&game.mounted&&V.Distance(origin,Pixel(game.lord,.9f))<64*zoom)Mount(false);
-            }
-        }
-        if(id==finger&&drag>=0){
-            pointer=p;if(V.Distance(from,p)>23)moved=true;
-            if(up){
-                if(moved&&p.y<bottom-10&&p.y>top+80){
-                    game.Place(drag,Ground(p));Play(0);
-                    Say(names[drag]+(game.heroes[drag].station<0?"已部署":"已驻塔，强化攻击"));
-                }else if(!moved){
-                    game.Cast(drag);
-                    if(game.heroes[drag].cooldown>=18){Play(1);Say(skills[drag]+"！");}
-                    else Say(game.enemies.Count==0?"等待敌军进入战场":"技能冷却中");
-                }
-                finger=-99;drag=-1;
-            }
+            if(up)stick=-99;
         }
     }
 }

@@ -1,13 +1,13 @@
 using UnityEngine;
 using static UnityEngine.Mathf;
 using V=UnityEngine.Vector2;
-// Blue-and-gold interface after the concept sheet: resource pill, wave banner, hero portrait bar,
-// build hammer and in-world bubbles for the gate, mine, horse and tower upgrades.
+// Sparse interface in the manner of Kingshot's tower-defence mode: the battlefield carries the
+// information (dashed build markers with prices on the ground), the screen keeps only the ore
+// counter, the wave and gate status, pause and speed, and one round skill button.
 public partial class Frontier {
     const int Ink=0x13264A,Deep=0x061127,Gold=0xF2C14E,Trim=0xC98A2E,White=0xFFF6DB,Dim=0xB7CAE0,Green=0x3CC54A;
     GUIStyle label;
-    readonly int[] heroColor={0x2D5C9C,0x8A2F35,0x2F6B3A};
-    static readonly Rect[] busts={new Rect(690,34,230,157),new Rect(80,335,220,150),new Rect(395,335,220,150)};
+    readonly int[] perkColor={0x2D5C9C,0x8A2F35,0x2F6B3A};
     void RectAt(float x,float y,float w,float h,int color,float alpha=1,float radius=0){
         if(w<=0||h<=0)return;
         Color c=Hue(color);c.a=alpha;
@@ -20,7 +20,6 @@ public partial class Frontier {
         RectAt(x+5,y+5,w-10,h-10,fill,1,radius-3);
         RectAt(x+7,y+6,w-14,Max(4,h*.42f),0xFFFFFF,.07f,radius-5);
     }
-    void Panel(Rect r,int fill=Ink,int border=Trim,float radius=17)=>Panel(r.x,r.y,r.width,r.height,fill,border,radius);
     void Text(string str,float x,float y,float w,float h,int size,int color=White,TextAnchor align=TextAnchor.MiddleCenter){
         label.fontSize=size;label.alignment=align;
         label.normal.textColor=Hue(Deep);
@@ -29,9 +28,8 @@ public partial class Frontier {
         GUI.Label(new Rect(x,y,w,h),str,label);
     }
     void Bar(float x,float y,float w,float h,float v,int c){
-        RectAt(x,y,w,h,Deep,1,h/2);
+        RectAt(x,y,w,h,Deep,.85f,h/2);
         RectAt(x+2,y+2,(w-4)*Clamp01(v),h-4,c,1,(h-4)/2);
-        RectAt(x+4,y+3,(w-8)*Clamp01(v),(h-4)*.35f,0xFFFFFF,.25f,2);
     }
     void Button(string s,float x,float y,float w,float h,bool hot=false){
         Panel(x,y,w,h,hot?0x1E7A34:0x1D3A66,hot?Gold:0x6C86A8);
@@ -39,14 +37,10 @@ public partial class Frontier {
     }
     void Icon(Rect r,Rect uv)=>GUI.DrawTextureWithTexCoords(r,ui,UV(uv,512,256));
     float EnemySize(Siege.Foe e)=>(e.type==3?150:e.type==2?108:e.type==1?78:56)*Lerp(.78f,1.1f,(9-e.p.y)/17);
-    void Pill(float x,float y,float w,float h,int fill){
-        RectAt(x,y+3,w,h,Deep,.55f,h/2);
-        RectAt(x,y,w,h,0xFFE08A,1,h/2);
-        RectAt(x+3,y+3,w-6,h-6,fill,1,h/2-3);
-        RectAt(x+6,y+5,w-12,h*.35f,0xFFFFFF,.18f,h/4);
-    }
+    // Translucent dark chip used for every small readout.
+    void Chip(float x,float y,float w,float h,float alpha=.55f)=>RectAt(x,y,w,h,Deep,alpha,h/2);
     void Home(){
-        RectAt(0,0,720,H,0x061127,.42f);
+        RectAt(0,0,720,H,Deep,.42f);
         float y=Max(top+20,H*.12f);
         Panel(70,y,580,300,0x102347,Trim,34);
         Text("最 后 的 领 主",70,y+44,580,100,72,Gold);
@@ -54,123 +48,130 @@ public partial class Frontier {
         RectAt(200,y+200,320,3,Gold,.7f);
         Text("试玩关卡  ·  英雄等级 "+(rank+1)+"  ·  永久伤害 +"+5*rank+"%",70,y+214,580,48,22,Dim);
         Panel(110,MenuY,500,112,0x1C6E3A,Gold,30);
-        Text(Stage,138,MenuY+8,300,60,40,White,TextAnchor.MiddleLeft);
+        Text(Siege.Names[0],138,MenuY+8,300,60,40,White,TextAnchor.MiddleLeft);
         Text("十波守城  ·  第五波精英  ·  第十波首领",140,MenuY+62,440,38,20,0xD8F5C8,TextAnchor.MiddleLeft);
         Text("出战 ›",440,MenuY,150,112,34,Gold);
-        Text("拖动领主采矿   ·   拖动英雄布防   ·   守住城门",0,MenuY+140,720,44,21);
-        RectAt(0,bottom-10,720,H-bottom+10,0x0A1A36,.97f);
-        RectAt(0,bottom-12,720,5,Trim);RectAt(0,bottom-10,720,2,0xFFE08A);
-        Text("单关试玩版  ·  不含任何付费内容",0,bottom+40,720,60,22,Dim);
+        Text("移动射手  ·  站上虚线框建塔  ·  守住城门",0,MenuY+140,720,44,21);
+        Text("单关试玩版  ·  不含任何付费内容",0,bottom-70,720,50,20,Dim);
+    }
+    // The plots themselves are drawn on the ground (Frontier.Plots); here go their prices, the
+    // caption over the hero while she builds, and edge pointers to plots off screen.
+    void Marker(int i,int near){
+        if(!Plot(i,near))return;
+        bool gate=i==4,can=game.CanBuy(i);
+        int cost=gate?40:game.towers[i].Cost;
+        if(near==i){
+            int lv=gate?0:game.towers[i].level;
+            string what=gate?"修复城门":lv==0?"建造"+posts[i]:posts[i]+" "+lv+"→"+(lv+1)+"级";
+            V h=Pixel(game.lord,2.25f);
+            Chip(h.x-110,h.y-40,220,40,.75f);
+            Text(what,h.x-104,h.y-41,140,42,20,can?Gold:0xFFC2B5,TextAnchor.MiddleLeft);
+            Icon(new Rect(h.x+32,h.y-33,30,26),oreUV);
+            Text(cost.ToString(),h.x+64,h.y-41,50,42,21,can?White:0xFFC2B5,TextAnchor.MiddleLeft);
+            return;
+        }
+        V c=PlotAt(i),size=PlotSize;
+        bool off=c.x<30||c.x>690||c.y<top+110||c.y>bottom-80;
+        if(off){
+            // Pointer at the screen edge toward a plot the ore can already pay for.
+            V e=new V(Clamp(c.x,58,662),Clamp(c.y,top+150,bottom-230));
+            string arrow=c.x<30?"◀":c.x>690?"▶":c.y<top+110?"▲":"▼";
+            Chip(e.x-56,e.y-22,112,44,.75f);
+            Icon(new Rect(e.x-48,e.y-16,36,31),oreUV);
+            Text(cost+" "+arrow,e.x-10,e.y-23,64,46,21,Gold,TextAnchor.MiddleLeft);
+            return;
+        }
+        float iw=size.y*.62f;
+        Icon(new Rect(c.x-size.x*.36f,c.y-iw*.42f,iw,iw*.85f),oreUV);
+        Text(cost.ToString(),c.x-size.x*.36f+iw+2,c.y-size.y/2,size.x*.6f,size.y,Max(24,RoundToInt(27*zoom)),can?White:0xFFC2B5,TextAnchor.MiddleLeft);
     }
     void World(){
         float z=zoom;
         foreach(var e in game.enemies)if(e.life<e.max||e.type>=2){
             V p=Pixel(e.p)-V.up*(EnemySize(e)*z+8);
-            float w=e.type==3?104:e.type==2?62:42;
-            Bar(p.x-w/2,p.y,w,e.type>=2?12:9,e.life/e.max,0xFB3B2D);
-            if(e.type>=2)Text(e.type==3?"首领":"精英",p.x-52,p.y-32,104,32,20,Gold);
+            float w=e.type==3?104:e.type==2?62:40;
+            Bar(p.x-w/2,p.y,w,e.type>=2?11:8,e.life/e.max,0xFB3B2D);
         }
-        for(int i=0;i<3;i++){
+        // Mine yields only while planning between waves.
+        if(game.phase==Siege.Phase.Ready)for(int i=0;i<3;i++){
             if(i==game.mine)continue;
-            // The painted mine has room above it; the crystal piles take their tag underneath.
             V p=i==0?Pixel(game.mines[0],1.9f):Pixel(game.mines[i])+V.up*22;
-            p.x=Clamp(p.x,52,668);
-            RectAt(p.x-46,p.y-15,92,30,Deep,.72f,15);
-            Text("+"+game.rates[i]+" / 秒",p.x-46,p.y-16,92,32,18,0x9BF7FF);
+            Chip(p.x-38,p.y-14,76,28);
+            Text("+"+game.rates[i]+"/秒",p.x-38,p.y-15,76,30,17,0x9BF7FF);
         }
-        if(game.mine!=-1){
-            int m=Max(0,game.mine);V p=Pixel(game.mines[m],2.3f);p.x=Clamp(p.x,100,620);
-            if(game.mine==-2){
-                RectAt(p.x-96,p.y-20,192,40,0x5A1212,.88f,20);Text("狼骑兵打断采矿",p.x-96,p.y-20,192,40,20,0xFFC9B8);
-            }else{
-                int rate=RoundToInt(game.rates[m]*(1+.35f*game.perks[3]));
-                Icon(new Rect(p.x-74,p.y-50,52,44),oreUV);
-                Text("+"+rate,p.x-18,p.y-52,96,48,34,White,TextAnchor.MiddleLeft);
-                Bar(p.x-70,p.y+2,140,16,Repeat(game.ore,10)/10,Green);
-            }
+        int near=game.Near();
+        for(int i=0;i<=4;i++)Marker(i,near);
+        V hero=Pixel(game.lord,2.25f);
+        if(game.mine==-2){
+            Chip(hero.x-90,hero.y-36,180,36,.8f);Text("狼骑兵打断采矿",hero.x-90,hero.y-37,180,38,19,0xFFC9B8);
+        }else if(game.mine>=0){
+            int rate=RoundToInt(game.rates[game.mine]*(1+.35f*game.perks[3]));
+            Icon(new Rect(hero.x-52,hero.y-40,40,34),oreUV);
+            Text("+"+rate+"/秒",hero.x-10,hero.y-42,110,38,24,White,TextAnchor.MiddleLeft);
+            Bar(hero.x-50,hero.y-2,100,10,Repeat(game.ore,10)/10,Green);
         }
-        for(int i=0;i<4;i++){
-            var t=game.towers[i];V p=Pixel(t.p)+V.up*6;
-            RectAt(p.x-42,p.y,84,24,Deep,.78f,12);
-            Text(posts[i]+" "+t.level,p.x-42,p.y-1,84,26,16,Gold);
+        if(game.gate<game.Hp){
+            var gate=GateBar;
+            Icon(new Rect(gate.x-112,gate.y-17,32,33),shieldUV);
+            Bar(gate.x-78,gate.y-9,190,18,(float)game.gate/game.Hp,game.hurt>0?0xF15939:Green);
         }
-        var gate=GateBar;
-        Icon(new Rect(gate.x-142,gate.y-21,40,41),shieldUV);
-        Bar(gate.x-104,gate.y-14,236,28,(float)game.gate/game.Hp,game.hurt>0?0xF15939:Green);
-        Text(game.gate+" / "+game.Hp,gate.x-104,gate.y-16,236,30,19);
-        int at=game.Near();
-        if(at>=0){
-            var b=Bubble();
-            bool door=at==4,max=!door&&game.towers[at].level==5,full=door&&game.gate>=game.Hp;
-            int cost=door?40:game.towers[at].Cost;bool can=!max&&!full&&game.ore>=cost;
-            Pill(b.x,b.y,b.width,b.height,can?0x2E9B3A:0x4C5A6E);
-            if(max||full)Text(max?"已满级":"城门完好",b.x,b.y,b.width,b.height,24);
-            else{
-                Icon(new Rect(b.x+10,b.y+6,36,42),arrowUV);
-                Icon(new Rect(b.x+48,b.y+8,44,38),oreUV);
-                Text(cost.ToString(),b.x+92,b.y,62,b.height,28,can?White:0xD0D6E0,TextAnchor.MiddleLeft);
-            }
-            float tip=at==4?gate.x:Pixel(game.towers[at].p).x;
-            RectAt(Clamp(tip,b.x+18,b.xMax-18)-7,b.yMax-2,14,10,can?0x2E9B3A:0x4C5A6E);
-        }
-        if(!game.mounted){
-            V p=HorseTag;
-            Panel(p.x-95,p.y-29,190,58,0x16305A,Trim,22);
-            Text("骑乘  ·  移速×2",p.x-95,p.y-30,190,58,22);
-            RectAt(p.x-7,p.y+26,14,10,Trim);
-        }
-        if(stick!=-99){
-            RectAt(origin.x-78,origin.y-78,156,156,Ink,.45f,78);
-            RectAt(origin.x-35+motion.x*67,origin.y-35-motion.y*67,70,70,White,.75f,35);
+        if(stick!=-99&&stickMoved){
+            RectAt(origin.x-70,origin.y-70,140,140,Ink,.32f,70);
+            RectAt(origin.x-30+motion.x*60,origin.y-30-motion.y*60,60,60,White,.6f,30);
         }
     }
     void TopBar(){
-        Pill(14,top+6,190,58,Ink);
-        Icon(new Rect(22,top+13,52,44),oreUV);
-        Text(((int)game.ore).ToString(),78,top+6,118,58,32,White,TextAnchor.MiddleLeft);
-        Panel(222,top,276,76,0x15305E,Trim,20);
-        Text("第 "+Max(1,game.wave)+" 波 / 10",222,top+4,276,46,30,White);
-        int total=14+Max(1,game.wave)*3;
+        Chip(PauseButton.x,PauseButton.y,PauseButton.width,PauseButton.height);
+        Icon(new Rect(PauseButton.x+10,PauseButton.y+8,44,40),pauseUV);
+        Chip(SpeedButton.x,SpeedButton.y,SpeedButton.width,SpeedButton.height);
+        Text("×"+speed,SpeedButton.x,SpeedButton.y,SpeedButton.width,SpeedButton.height,26,speed>1?Gold:White);
+        // Wave and gate in the middle.
+        Chip(250,top,220,60);
+        Text("第 "+Max(1,game.wave)+" / 10 波",250,top-2,220,40,24);
+        int total=game.wave<=1?10:14+game.wave*3;
         float progress=game.phase==Siege.Phase.Ready?1:1-(game.left+game.enemies.Count)/(float)total;
-        Bar(246,top+50,228,14,progress,Green);
-        Panel(SpeedButton,0x15305E,Trim,14);
-        Text("×"+speed,SpeedButton.x,SpeedButton.y,SpeedButton.width,SpeedButton.height,30);
-        Icon(PauseButton,pauseUV);
-        if(game.Fusion)Text("冰爆箭雨",14,top+70,190,36,22,0x84FFFF);
+        Bar(276,top+40,168,10,progress,Gold);
+        Icon(new Rect(262,top+68,26,27),shieldUV);
+        Bar(294,top+74,150,14,(float)game.gate/game.Hp,game.hurt>0?0xF15939:Green);
+        // Ore, the one big number.
+        Chip(540,top,166,60,.6f);
+        Text(((int)game.ore).ToString(),550,top,100,60,34,White,TextAnchor.MiddleRight);
+        Icon(new Rect(656,top+9,46,40),oreUV);
         if(game.phase==Siege.Phase.Ready){
-            var r=ReadyButton;Pill(r.x,r.y,r.width,r.height,0x1F7A3A);
-            Text("迎战第 "+(game.wave+1)+" 波   "+CeilToInt(game.wait)+"s",r.x,r.y,r.width,r.height,25);
+            var r=ReadyButton;
+            RectAt(r.x,r.y,r.width,r.height,0x1F7A3A,.92f,r.height/2);
+            Text("第 "+(game.wave+1)+" 波  "+CeilToInt(game.wait)+"s  ▶",r.x,r.y,r.width,r.height,23);
         }
-        string hint=drag>=0&&moved?"松手部署，拖到塔上即可驻防":notice>0?message:game.clock<24?"拖动英雄布防  ·  轻点头像释放大招":"";
-        if(hint!=""){
-            float cy=top+(game.phase==Siege.Phase.Ready?160:90);
-            RectAt(66,cy,588,48,Deep,.8f,24);Text(hint,66,cy,588,48,22);
+        if(notice>0){
+            float a=Clamp01(notice*3),y=top+(game.phase==Siege.Phase.Ready?172:112);
+            label.fontSize=21;float w=Min(680,label.CalcSize(new GUIContent(message)).x+48);
+            RectAt(360-w/2,y,w,44,Deep,.72f*a,22);
+            var old=GUI.color;GUI.color=new Color(1,1,1,a);Text(message,360-w/2,y,w,44,21);GUI.color=old;
         }
     }
-    void HeroBar(){
-        RectAt(0,bottom-10,720,H-bottom+10,0x0A1A36,.97f);
-        RectAt(0,bottom-12,720,5,Trim);RectAt(0,bottom-10,720,2,0xFFE08A);
-        for(int i=0;i<3;i++){
-            var r=Card(i);var h=game.heroes[i];float cd=h.cooldown;
-            bool ready=cd<=0&&game.enemies.Count>0;
-            Panel(r,heroColor[i],ready?0xFFE08A:Trim,16);
-            var inner=new Rect(r.x+7,r.y+7,r.width-14,r.height-38);
-            GUI.DrawTextureWithTexCoords(inner,atlas,UV(busts[i],1254,1254));
-            if(cd>0){
-                float k=cd/18;
-                RectAt(inner.x,inner.y,inner.width,inner.height*k,0x000000,.55f,6);
-                Text(CeilToInt(cd)+"s",inner.x,inner.y,inner.width,inner.height,40,White);
+    void SkillBar(){
+        V c=SkillButton;float r=SkillRadius;float cd=game.skill;bool ready=cd<=0;
+        RectAt(c.x-r-6,c.y-r-2,2*r+12,2*r+12,Deep,.5f,r+6);
+        RectAt(c.x-r-5,c.y-r-5,2*r+10,2*r+10,ready?0xFFE08A:Trim,1,r+5);
+        Icon(new Rect(c.x-r,c.y-r,2*r,2*r),archerUV);
+        if(!ready){
+            RectAt(c.x-r,c.y-r,2*r,2*r,0x000000,.55f,r);
+            Text(CeilToInt(cd).ToString(),c.x-r,c.y-r,2*r,2*r,40);
+            // Cooldown dots around the rim.
+            float k=1-cd/Siege.SkillTime;
+            for(int i=0;i<24;i++){
+                float a=PI/2-i*2*PI/24;V d=c+new V(Cos(a),-Sin(a))*(r+12);
+                RectAt(d.x-3,d.y-3,6,6,i<k*24?Gold:Deep,i<k*24?1:.6f,3);
             }
-            if(h.station>=0){RectAt(r.x+8,r.y+8,56,26,Deep,.8f,10);Text("驻塔",r.x+8,r.y+7,56,28,17,0x9BF7FF);}
-            RectAt(r.x+5,r.yMax-32,r.width-10,27,Deep,.75f,10);
-            Text(names[i],r.x+12,r.yMax-33,80,29,20,White,TextAnchor.MiddleLeft);
-            Text("★ "+(rank+1),r.xMax-72,r.yMax-33,62,29,19,Gold,TextAnchor.MiddleRight);
+        }else{
+            float glow=.25f+.2f*Sin(Time.unscaledTime*4);
+            RectAt(c.x-r-12,c.y-r-12,2*r+24,2*r+24,Gold,glow*.5f,r+12);
+            Icon(new Rect(c.x-r,c.y-r,2*r,2*r),archerUV);
         }
-        float pulse=game.Near()>=0?1+.05f*Sin(Time.unscaledTime*8):1;
-        var hm=Hammer;float s=hm.width*pulse;
-        if(buildMode||game.Near()>=0)RectAt(hm.center.x-s*.56f,hm.center.y-s*.56f,s*1.12f,s*1.12f,0xFFE08A,.35f,s*.56f);
-        Icon(new Rect(hm.center.x-s/2,hm.center.y-s/2,s,s),hammerUV);
-        Bar(14,bottom+140,522,12,(float)game.xp/game.goal,0x3FA9FF);
+        Chip(c.x-42,c.y+r-6,84,30,.8f);
+        Text("齐射",c.x-42,c.y+r-7,84,32,19,ready?Gold:Dim);
+        // Battle experience toward the next perk choice, a thin bar along the bottom.
+        Bar(20,bottom-30,c.x-r-50,10,(float)game.xp/game.goal,0x3FA9FF);
     }
     void Modal(){
         RectAt(0,0,720,H,Deep,.65f);
@@ -180,7 +181,7 @@ public partial class Frontier {
             Text("寒冰 + 连射  =  冰爆箭雨",46,Mid-195,628,48,23,Dim);
             for(int i=0;i<3;i++){
                 int k=game.options[i];float y=Mid-128+i*135;
-                Panel(72,y,576,118,heroColor[i],Gold);
+                Panel(72,y,576,118,perkColor[i],Gold);
                 Text(game.skills[k]+"   Lv."+(game.perks[k]+1),100,y+8,520,53,30,Gold,TextAnchor.MiddleLeft);
                 Text(game.desc[k],100,y+60,542,43,23,White,TextAnchor.MiddleLeft);
             }
@@ -189,8 +190,8 @@ public partial class Frontier {
         bool pause=mode==ScreenMode.Pause,win=game.phase==Siege.Phase.Won;
         Panel(80,Mid-254,560,pause?600:520);
         Text(pause?"暂停守城":win?"峡谷守住了！":"城门失守",80,Mid-236,560,84,48,Gold);
-        Text(Stage+"   ·   第 "+game.wave+" 波   ·   击杀 "+game.kills,80,Mid-150,560,49,25);
-        Text(pause?"靠近塔楼或城门，点建造锤升级、维修":win?"英雄等级 "+(rank+1)+"   ·   永久伤害 +"+(5*rank)+"%":"先升级火炮，再让法师驻塔",80,Mid-102,560,48,22,Dim);
+        Text(Siege.Names[game.map]+"   ·   第 "+game.wave+" 波   ·   击杀 "+game.kills,80,Mid-150,560,49,25);
+        Text(pause?"站在虚线框上不动，即可建塔、升级或修门":win?"英雄等级 "+(rank+1)+"   ·   永久伤害 +"+(5*rank)+"%":"开局先建箭塔，再去远处的富矿",80,Mid-102,560,48,22,Dim);
         Button(pause?"继续守城":win?"再战一局":"重试本关",127,Mid-24,466,84,true);
         Button(pause?"重新开始":"返回主页",127,Mid+74,466,78);
         if(pause){
@@ -203,7 +204,7 @@ public partial class Frontier {
         if(label==null)label=new GUIStyle{font=font,wordWrap=false};
         GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
         if(mode==ScreenMode.Home){Home();return;}
-        World();TopBar();HeroBar();
+        World();TopBar();SkillBar();
         if(!Active)Modal();
     }
 }
