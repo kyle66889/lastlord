@@ -1,4 +1,4 @@
-# Builds the battlefield ground (Assets/Resources/Valley.png, 941 x 1672) procedurally:
+# Builds the layout reference (Art/Valley-layout.png, 941 x 1672) procedurally:
 # cartoon grass everywhere, a dirt road that follows the enemy route from the cave to the castle
 # plaza, and the cave mound cut from the original painting (Art/Valley-painted.png).
 # Usage: python Tools/ValleyArt/ground.py [seed]
@@ -105,5 +105,5 @@ out = out * (1 - keep) + src * keep
 # Soft shade along the cave mouth and a gentle vignette at the field edges.
 vign = 1 - .1 * smooth(.55, 1.0, np.abs(xx - W / 2) / (W / 2))
 out *= vign[..., None]
-Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8)).save("Assets/Resources/Valley.png")
+Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8)).save("Art/Valley-layout.png")
 print("ok")

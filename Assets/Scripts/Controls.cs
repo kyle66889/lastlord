@@ -2,7 +2,7 @@ using UnityEngine;
 using static UnityEngine.Mathf;
 using V=UnityEngine.Vector2;
 // Input and game flow. One archer hero: drag anywhere to walk, she shoots on her own, mines at
-// the carts and builds by standing on the dashed markers. The camera follows her.
+// the carts and builds by standing on the gold rings. The camera follows her.
 public partial class Frontier {
     enum ScreenMode {Home,Play,Pause}
     ScreenMode mode;
@@ -19,7 +19,7 @@ public partial class Frontier {
     readonly string[] tips={
         "拖动屏幕移动射手，她会自动射击射程内最近的敌人",
         "矿点会定时弹出矿石，走过去就能捡起来背在身上",
-        "背着矿石走到虚线框上，就能选择要建的塔",
+        "背着矿石走到金色光圈上，就能选择要建的塔",
         "击败敌人会掉落矿石，敌人扎堆时点右下角放齐射"
     };
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]

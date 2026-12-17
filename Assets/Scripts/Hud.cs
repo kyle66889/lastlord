@@ -2,7 +2,7 @@ using UnityEngine;
 using static UnityEngine.Mathf;
 using V=UnityEngine.Vector2;
 // Sparse interface in the manner of Kingshot's tower-defence mode: the battlefield carries the
-// information (dashed build markers with prices on the ground), the screen keeps only the ore
+// information (gold build rings with prices on the ground), the screen keeps only the ore
 // counter, the wave and gate status, pause and speed, and one round skill button.
 public partial class Frontier {
     const int Ink=0x13264A,Deep=0x061127,Gold=0xF2C14E,Trim=0xC98A2E,White=0xFFF6DB,Dim=0xB7CAE0,Green=0x3CC54A;
@@ -203,7 +203,7 @@ public partial class Frontier {
         Panel(80,Mid-254,560,pause?600:520);
         Text(pause?"暂停守城":win?"峡谷守住了！":"城门失守",80,Mid-236,560,84,48,Gold);
         Text(Siege.Names[game.map]+"   ·   第 "+game.wave+" 波   ·   击杀 "+game.kills,80,Mid-150,560,49,25);
-        Text(pause?"站在虚线框上不动，即可建塔、升级或修门":win?"英雄等级 "+(rank+1)+"   ·   永久伤害 +"+(5*rank)+"%":"开局先建箭塔，再去远处的富矿",80,Mid-102,560,48,22,Dim);
+        Text(pause?"站在光圈上不动，即可建塔、升级或修门":win?"英雄等级 "+(rank+1)+"   ·   永久伤害 +"+(5*rank)+"%":"开局先建箭塔，再去远处的富矿",80,Mid-102,560,48,22,Dim);
         Button(pause?"继续守城":win?"再战一局":"重试本关",127,Mid-24,466,84,true);
         Button(pause?"重新开始":"返回主页",127,Mid+74,466,78);
         if(pause){

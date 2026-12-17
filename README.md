@@ -3,7 +3,7 @@
 Unity 6000.7.1f1，Android ARM64，最低 Android 8.0，OpenGL ES 3.1，内置渲染管线。场景在运行时由 Frontier 创建：在编辑器中打开 Assets/Frontier.unity 后按 Play。
 
 美术按策划 PDF 的战斗图（Art/Concept.png）制作：
-- Valley.png 是战场底图，由 Tools/ValleyArt/ground.py 生成：全图草地，一条泥土路从山洞通到城池前的空地，山洞取自原画（原画备份在 Art/Valley-painted.png）。原画里的城墙、大矿洞和边缘的树石都已去掉。
+- Valley.png 是青松峡谷重绘后的战场底图，保留了原有的洞口、泥路和城前空地。Tools/ValleyArt/ground.py 仅生成布局参考图 Art/Valley-layout.png，原画保存在 Art/Valley-painted.png。
 - Atlas.png 是 16 个角色、敌人和塔楼的透明图集。
 - Ui.png 是从策划图裁出的暂停键、矿石、盾牌，以及射手的圆形头像（技能按钮）。
 

@@ -13,9 +13,9 @@ public partial class Frontier:MonoBehaviour {
     Shader cutout;
     Material paper,ink,shade,ring,foot,glow,chill,flash;
     Mesh quad,orb,gem,shaft,head,fletch;
-    Material crystal,brass,wood,steel,feather,plot,plain;
+    Material crystal,brass,wood,steel,feather,plain;
     Mesh[] tiles=new Mesh[16];
-    readonly MaterialPropertyBlock tint=new MaterialPropertyBlock();
+    MaterialPropertyBlock tint;
     static Color32 Hue(int c)=>new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,255);
     // Sprite cells in Atlas.png (1254 x 1254), measured from the alpha channel with a small margin.
     static readonly Rect[] cells={
@@ -52,6 +52,7 @@ public partial class Frontier:MonoBehaviour {
         var m=new Mesh();m.SetVertices(verts);m.SetTriangles(tris,0);m.RecalculateNormals();return m;
     }
     void LoadArt(){
+        tint=new MaterialPropertyBlock();
         cam=gameObject.AddComponent<Camera>();cam.orthographic=true;
         cam.transparencySortMode=TransparencySortMode.Orthographic;
         cam.transform.rotation=Quaternion.Euler(45,0,0);
@@ -89,16 +90,7 @@ public partial class Frontier:MonoBehaviour {
         head=Pyramid(.36f,.2f,.11f);
         fletch=Merge(Box(new Vector3(0,0,-.4f),new Vector3(.012f,.15f,.2f)),Box(new Vector3(0,0,-.4f),new Vector3(.15f,.012f,.2f)));
         wood=Tinted(0xA8743E);steel=Tinted(0xF2F6FF);feather=Tinted(0xE5463A);
-        // Dashed outline for the build plots, drawn flat on the ground under the units.
-        var dashes=new Texture2D(240,120,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
-        var px=new Color32[240*120];
-        for(int y=0;y<120;y++)for(int x=0;x<240;x++){
-            bool edgeX=y<6||y>=114,edgeY=x<6||x>=234;
-            bool on=edgeX&&(x/15)%2==0||edgeY&&(y/15)%2==0;
-            px[y*240+x]=on?new Color32(255,255,255,255):new Color32(255,255,255,0);
-        }
-        dashes.SetPixels32(px);dashes.Apply();
-        plot=Sheet(dashes);plain=Sheet(Texture2D.whiteTexture);
+        plain=Sheet(Texture2D.whiteTexture);
         BuildModels();
     }
     Material Tinted(int color){var m=new Material(crystal);m.SetColor("_Tint",Hue(color));m.renderQueue=3000;return m;}
@@ -185,15 +177,15 @@ public partial class Frontier:MonoBehaviour {
         for(int i=0;i<=4;i++){
             if(!Plot(i,near))continue;
             V c=PlotAt(i);float d=Depth(c.y)+.9f;bool can=game.CanBuy(i);
-            tint.SetColor("_Tint",new Color(.02f,.07f,.15f,.38f));Sprite(quad,plain,c,size.x,size.y,d,0,tint);
+            tint.SetColor("_Tint",new Color(.22f,.4f,.14f,.5f));Sprite(quad,shade,c,size.x,size.y,d,0,tint);
             float k=near==i&&can?Clamp01(game.build/Siege.BuildTime):0;
             if(k>0){
-                tint.SetColor("_Tint",new Color(.24f,.77f,.29f,.75f));
-                Sprite(quad,plain,new V(c.x-size.x*(1-k)/2,c.y),size.x*k,size.y,d-.01f,0,tint);
+                tint.SetColor("_Tint",new Color(.55f,.92f,.38f,.9f));
+                Sprite(quad,plain,new V(c.x-size.x*.4f*(1-k),c.y),size.x*.8f*k,size.y*.2f,d-.01f,0,tint);
             }
-            float pulse=near==i?1:.7f+.3f*Sin(Time.unscaledTime*5);
-            tint.SetColor("_Tint",can?new Color(1,1,1,pulse):new Color(1,.6f,.54f,.9f));
-            Sprite(quad,plot,c,size.x,size.y,d-.02f,0,tint);
+            float pulse=near==i?1:.55f+.45f*Sin(Time.unscaledTime*5);
+            tint.SetColor("_Tint",can?new Color(1f,.84f,.42f,pulse):new Color(1f,.58f,.46f,.88f));
+            Sprite(quad,foot,c,size.x,size.y,d-.02f,0,tint);
         }
     }
     readonly int[] accents={0xFFE256,0xFF5821,0x57E8FF,0xFFB12C,0xFFF0B4,0xFF5821,0xC6FF48,0xFFE276};
@@ -257,6 +249,7 @@ public partial class Frontier:MonoBehaviour {
         }
         Ore();
         var lord=game.lord;
+        Sprite(quad,shade,Pixel(lord)+new V(6,1)*z,54*z,19*z,Depth(Pixel(lord).y)+.4f);
         Sprite(quad,ring,Pixel(lord),58*z,20*z,Depth(Pixel(lord).y)-.04f);
         Archer(dt);
         Arrows(dt);
