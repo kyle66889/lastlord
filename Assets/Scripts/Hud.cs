@@ -2,7 +2,7 @@ using UnityEngine;
 using static UnityEngine.Mathf;
 using V=UnityEngine.Vector2;
 // Sparse interface in the manner of Kingshot's tower-defence mode: the battlefield carries the
-// information (gold build rings with prices on the ground), the screen keeps only the ore
+// information (gold build rings with prices on the ground), the screen keeps only the gold
 // counter, the wave and gate status, pause and speed, and one round skill button.
 public partial class Frontier {
     const int Ink=0x13264A,Deep=0x061127,Gold=0xF2C14E,Trim=0xC98A2E,White=0xFFF6DB,Dim=0xB7CAE0,Green=0x3CC54A;
@@ -36,6 +36,7 @@ public partial class Frontier {
         Text(s,x,y,w,h,29,hot?0xFFF6C8:White);
     }
     void Icon(Rect r,Rect uv)=>GUI.DrawTextureWithTexCoords(r,ui,UV(uv,512,256));
+    void Coin(Rect r)=>GUI.DrawTexture(r,coinIcon,ScaleMode.ScaleToFit);
     float EnemySize(Siege.Foe e)=>(e.type==3?150:e.type==2?108:e.type==1?78:56)*Lerp(.78f,1.1f,(9-e.p.y)/17);
     // Translucent dark chip used for every small readout.
     void Chip(float x,float y,float w,float h,float alpha=.55f)=>RectAt(x,y,w,h,Deep,alpha,h/2);
@@ -51,7 +52,7 @@ public partial class Frontier {
         Text(Siege.Names[0],138,MenuY+8,300,60,40,White,TextAnchor.MiddleLeft);
         Text("十波守城  ·  第五波精英  ·  第十波首领",140,MenuY+62,440,38,20,0xD8F5C8,TextAnchor.MiddleLeft);
         Text("出战 ›",440,MenuY,150,112,34,Gold);
-        Text("移动射手  ·  捡矿石建塔  ·  守住城池",0,MenuY+140,720,44,21);
+        Text("移动射手  ·  捡金币建塔  ·  守住城池",0,MenuY+140,720,44,21);
         Text("单关试玩版  ·  不含任何付费内容",0,bottom-70,720,50,20,Dim);
     }
     // The plots themselves are drawn on the ground (Frontier.Plots); here go their prices, the
@@ -61,29 +62,27 @@ public partial class Frontier {
         bool gate=i==4,can=game.CanBuy(i);
         int cost=gate?40:game.towers[i].Cost;
         if(near==i){
-            int lv=gate?0:game.towers[i].level;
-            if(lv==0&&!gate)return;   // the build menu takes over
-            string what=gate?"修复城池":posts[game.towers[i].kind]+" "+lv+"→"+(lv+1)+"级";
+            if(!gate)return;   // the build menu or the upgrade popup takes over
             V h=Pixel(game.lord,1.3f);
             Chip(h.x-110,h.y-40,220,40,.75f);
-            Text(what,h.x-104,h.y-41,140,42,20,can?Gold:0xFFC2B5,TextAnchor.MiddleLeft);
-            Icon(new Rect(h.x+32,h.y-33,30,26),oreUV);
+            Text("修复城池",h.x-104,h.y-41,140,42,20,can?Gold:0xFFC2B5,TextAnchor.MiddleLeft);
+            Coin(new Rect(h.x+32,h.y-35,30,30));
             Text(cost.ToString(),h.x+64,h.y-41,50,42,21,can?White:0xFFC2B5,TextAnchor.MiddleLeft);
             return;
         }
         V c=PlotAt(i),size=PlotSize;
         bool off=c.x<30||c.x>690||c.y<top+110||c.y>bottom-80;
         if(off){
-            // Pointer at the screen edge toward a plot the ore can already pay for.
+            // Pointer at the screen edge toward a plot the gold can already pay for.
             V e=new V(Clamp(c.x,58,662),Clamp(c.y,top+150,bottom-230));
             string arrow=c.x<30?"◀":c.x>690?"▶":c.y<top+110?"▲":"▼";
             Chip(e.x-56,e.y-22,112,44,.75f);
-            Icon(new Rect(e.x-48,e.y-16,36,31),oreUV);
+            Coin(new Rect(e.x-48,e.y-17,34,34));
             Text(cost+" "+arrow,e.x-10,e.y-23,64,46,21,Gold,TextAnchor.MiddleLeft);
             return;
         }
         float iw=size.y*.62f;
-        Icon(new Rect(c.x-size.x*.36f,c.y-iw*.42f,iw,iw*.85f),oreUV);
+        Coin(new Rect(c.x-size.x*.36f,c.y-iw*.5f,iw,iw));
         Text(cost.ToString(),c.x-size.x*.36f+iw+2,c.y-size.y/2,size.x*.6f,size.y,Max(24,RoundToInt(27*zoom)),can?White:0xFFC2B5,TextAnchor.MiddleLeft);
     }
     void World(){
@@ -102,6 +101,11 @@ public partial class Frontier {
                 Chip(p.x-38,p.y-14,76,28);Text("+"+game.rates[i]+"/秒",p.x-38,p.y-15,76,30,17,0x9BF7FF);
             }
         }
+        // Level tag under every built tower.
+        foreach(var t in game.towers)if(t.level>0){
+            V f=Pixel(t.p)+V.up*6;
+            Chip(f.x-34,f.y,68,26,.7f);Text("Lv."+t.level,f.x-34,f.y-1,68,28,17,t.level==5?Gold:White);
+        }
         int near=game.Near();
         for(int i=0;i<=4;i++)Marker(i,near);
         // Castle health over the castle itself.
@@ -109,6 +113,7 @@ public partial class Frontier {
         Icon(new Rect(top.x-104,top.y-16,30,31),shieldUV);
         Bar(top.x-70,top.y-9,170,18,(float)game.gate/game.Hp,game.hurt>0?0xF15939:Green);
         if(Menu)BuildMenu();
+        if(UpgradeTarget>=0)UpgradeMenu();
         if(stick!=-99&&stickMoved){
             RectAt(origin.x-70,origin.y-70,140,140,Ink,.32f,70);
             RectAt(origin.x-30+motion.x*60,origin.y-30-motion.y*60,60,60,White,.6f,30);
@@ -124,9 +129,30 @@ public partial class Frontier {
             GUI.DrawTextureWithTexCoords(new Rect(r.center.x-w/2,r.y+8,w,h),atlas,UV(cell,1254,1254));
             Text(posts[k],r.x,r.y+98,r.width,30,22,can?White:Dim);
             Text(perks[k],r.x,r.y+124,r.width,22,15,Dim);
-            Icon(new Rect(r.x+36,r.y+148,26,22),oreUV);
+            Coin(new Rect(r.x+36,r.y+146,26,26));
             Text(Siege.Price[k].ToString(),r.x+64,r.y+144,70,30,21,can?Gold:0xFF9A8A,TextAnchor.MiddleLeft);
             if(!can)RectAt(r.x+5,r.y+5,r.width-10,r.height-10,Deep,.35f,12);
+        }
+    }
+    // Upgrade popup over the tower the hero stands beside: two directions to choose from, each
+    // showing how many points it already has.
+    void UpgradeMenu(){
+        var t=game.towers[UpgradeTarget];var r=UpgradePanel;bool can=game.ore>=t.Cost;
+        V foot=Pixel(t.p);float tip=Clamp(foot.x,r.x+40,r.xMax-40);
+        Panel(r.x,r.y,r.width,r.height,0x13264A,Gold,20);
+        Text("▼",tip-20,r.yMax-14,40,34,26,Gold);
+        Text(posts[t.kind]+"  Lv."+t.level+" → "+(t.level+1),r.x+22,r.y+8,280,40,23,White,TextAnchor.MiddleLeft);
+        Coin(new Rect(r.xMax-128,r.y+14,30,30));
+        Text(t.Cost.ToString(),r.xMax-94,r.y+8,80,40,24,can?Gold:0xFF9A8A,TextAnchor.MiddleLeft);
+        for(int j=0;j<2;j++){
+            var c=UpgradeCard(j);int points=j==0?t.a:t.b;
+            Panel(c.x,c.y,c.width,c.height,can?(j==0?0x1D3A66:0x5A2A3A):0x2A3140,can?0xFFE08A:0x6C7A90,14);
+            Text(paths[t.kind*2+j],c.x,c.y+10,c.width,36,25,can?Gold:Dim);
+            string dots="";for(int n=0;n<4;n++)dots+=n<points?"●":"○";
+            Text(dots,c.x,c.y+48,c.width,28,20,can?0xFFE08A:Dim);
+            Text(pathInfo[t.kind*2+j],c.x,c.y+80,c.width,28,16,can?White:Dim);
+            Chip(c.x+30,c.yMax-44,c.width-60,32,.6f);
+            Text(can?"升级":"金币不足",c.x+30,c.yMax-45,c.width-60,34,19,can?0x9BF79B:0xFF9A8A);
         }
     }
     void TopBar(){
@@ -145,10 +171,10 @@ public partial class Frontier {
             Icon(new Rect(262,top+68,26,27),shieldUV);
             Bar(294,top+74,150,14,(float)game.gate/game.Hp,game.hurt>0?0xF15939:Green);
         }
-        // Ore, the one big number.
+        // Gold, the one big number.
         Chip(540,top,166,60,.6f);
         Text(((int)game.ore).ToString(),550,top,100,60,34,White,TextAnchor.MiddleRight);
-        Icon(new Rect(656,top+9,46,40),oreUV);
+        Coin(new Rect(656,top+8,44,44));
         if(game.phase==Siege.Phase.Ready){
             var r=ReadyButton;
             RectAt(r.x,r.y,r.width,r.height,0x1F7A3A,.92f,r.height/2);
@@ -203,7 +229,7 @@ public partial class Frontier {
         Panel(80,Mid-254,560,pause?600:520);
         Text(pause?"暂停守城":win?"峡谷守住了！":"城门失守",80,Mid-236,560,84,48,Gold);
         Text(Siege.Names[game.map]+"   ·   第 "+game.wave+" 波   ·   击杀 "+game.kills,80,Mid-150,560,49,25);
-        Text(pause?"站在光圈上不动，即可建塔、升级或修门":win?"英雄等级 "+(rank+1)+"   ·   永久伤害 +"+(5*rank)+"%":"开局先建箭塔，再去远处的富矿",80,Mid-102,560,48,22,Dim);
+        Text(pause?"走到塔位或塔旁可建造升级，站在城池光圈上修城":win?"英雄等级 "+(rank+1)+"   ·   永久伤害 +"+(5*rank)+"%":"开局先建箭塔，再去远处的金矿",80,Mid-102,560,48,22,Dim);
         Button(pause?"继续守城":win?"再战一局":"重试本关",127,Mid-24,466,84,true);
         Button(pause?"重新开始":"返回主页",127,Mid+74,466,78);
         if(pause){

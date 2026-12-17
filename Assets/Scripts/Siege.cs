@@ -8,11 +8,13 @@ public sealed class Siege {
     public class Foe {
         public V p;
         public int type, lane;
-        public float life, max, slow, fire, hit, speed, offset, dist, bite, attack;
+        public float life, max, slow, fire, burn, hit, speed, offset, dist, bite, attack;
     }
     public class Post {
         public V p;
         public int level, kind;
+        // Upgrade points spent on each of the tower's two directions (level = 1 + a + b).
+        public int a, b;
         public float timer;
         // Level 0 is an empty build site; the player picks the kind when building there.
         public int Cost => level==0?Cheapest:level*50+30;
@@ -25,8 +27,8 @@ public sealed class Siege {
     // Tower kinds: arrow, cannon, frost, fire.
     public static readonly int[] Price={40,90,55,70};
     public static int Cheapest=>40;
-    // Ore dropped by slain enemies: it rolls out, settles, and is picked up when the hero walks
-    // close (she pulls in chunks within Reach).
+    // Gold coins dropped by slain enemies and spat out by the gold mines: they bounce, roll and
+    // settle, and are picked up when the hero walks close (she pulls in coins within Reach).
     public class Loot {public V p,v;public float h,vh,age,spin;public int value,source=-1;}
     public readonly List<Loot> loot=new List<Loot>();
     public const float Reach=1.7f;
@@ -49,7 +51,7 @@ public sealed class Siege {
     public int[] options={0,1,2}, perks=new int[6];
     public bool Fusion => perks[0]>0 && perks[1]>0;
     public string[] skills={"寒冰","连射","锻钢","精炼","急速","筑城"};
-    public string[] desc={"攻击减速敌人","射手与箭塔额外射击","全部伤害 +20%","采矿效率 +35%","攻击速度 +20%","修复 180，城门上限 +100"};
+    public string[] desc={"攻击减速敌人","射手与箭塔额外射击","全部伤害 +20%","金矿产量 +35%","攻击速度 +20%","修复 180，城门上限 +100"};
     public int Hp => 500+perks[5]*100;
     public Action<V,V,int> shot;
     public Action<V,int> burst;
@@ -117,20 +119,21 @@ public sealed class Siege {
     // Builds a tower of the chosen kind on the empty site the hero is standing on.
     public bool Build(int kind){
         int i=Near();if(!Empty(i)||ore<Price[kind])return false;
-        ore-=Price[kind];towers[i].kind=kind;towers[i].level=1;
+        ore-=Price[kind];towers[i].kind=kind;towers[i].level=1;towers[i].a=towers[i].b=0;
         burst?.Invoke(towers[i].p,3);return true;
     }
+    // Repairs the castle while the hero stands at its repair ring.
     public bool Buy(){
-        int i=Near(); if(i<0)return false;
-        if(i==4){
-            if(ore<40||gate>=Hp)return false;
-            ore-=40;gate=Min(Hp,gate+130);
-        }else{
-            var t=towers[i];
-            if(ore<t.Cost||t.level==5)return false;
-            ore-=t.Cost;t.level++;
-        }
+        if(Near()!=4||ore<40||gate>=Hp)return false;
+        ore-=40;gate=Min(Hp,gate+130);
         burst?.Invoke(lord,3);return true;
+    }
+    // Upgrades the built tower the hero stands beside one level in the chosen direction (0 or 1).
+    public bool Upgrade(int path){
+        int i=Near();if(i<0||i>3)return false;
+        var t=towers[i];if(t.level==0||t.level==5||ore<t.Cost)return false;
+        ore-=t.Cost;t.level++;if(path==0)t.a++;else t.b++;
+        burst?.Invoke(t.p,3);return true;
     }
     public static V Bound(V p)=>new V(Clamp(p.x,-4.95f,4.95f),Clamp(p.y,-8,8.75f));
     public void Pick(int i){
@@ -224,33 +227,41 @@ public sealed class Siege {
             e.p=new V(Road(9,e.lane)+e.offset,9);
         }
         e.life=e.max=(36+wave*13+wave*wave*1.32f)*(k==3?6.5f:k==2?4:k==1?.69f:1)*(Health+wave*Growth)*(map==1?Tough:1);
-        e.type=k;e.hit=e.slow=e.fire=e.bite=e.attack=0;e.speed=(.88f+.035f*wave)*(k==1?1.65f:k>=2?.71f:1);
+        e.type=k;e.hit=e.slow=e.fire=e.burn=e.bite=e.attack=0;e.speed=(.88f+.035f*wave)*(k==1?1.65f:k>=2?.71f:1);
         enemies.Add(e);left--;spawn=serial%5==0?1.43f:.19f;
     }
-    void Attack(V p,int kind,float range,float power,ref float timer,int extra=-1){
-        timer-=dt;if(timer>0)return;
+    // One tower volley. Base strength grows with level; each upgrade direction adds its own trait:
+    // arrow  a: one more target per point       b: +35% damage and longer range
+    // cannon a: +35% damage and a wider blast   b: +30% fire rate
+    // frost  a: slows a whole area, for longer  b: +60% damage and +15% fire rate
+    // fire   a: sets enemies burning            b: +25% damage and a wider burst
+    void Fire(Post t){
+        t.timer-=dt;if(t.timer>0)return;
+        int k=t.kind,a=t.a,b=t.b;
+        float range=4.75f+.16f*t.level+(k==0?.4f*b:0);
         Foe target=null;float best=999;
         foreach(var e in enemies){
-            if(e.life<=0||V.Distance(e.p,p)>range)continue;
-            float score=e.p.y-((kind==6||extra==2)&&e.type==1?30:0);
-            if(score<best){target=e;best=score;}
+            if(e.life<=0||V.Distance(e.p,t.p)>range)continue;
+            if(e.p.y<best){target=e;best=e.p.y;}
         }
         if(target==null)return;
-        timer=(kind==1?1.4f:kind==5?1.1f:.76f)/(1+.2f*perks[4]);
-        float dmg=power*(1+.2f*perks[2])*(kind>=4?1+.05f*rank:1);
-        int more=(kind==0||kind==6)?perks[1]:0;
+        t.timer=(k==1?1.4f/(1+.3f*b):k==2?.76f/(1+.15f*b):.76f)/(1+.2f*perks[4]);
+        float dmg=(k==1?27:k==2?10:15)*(1+.3f*(t.level-1))*Tower*(1+.2f*perks[2]);
+        dmg*=k==0?1+.35f*b:k==1?1+.35f*a:k==2?1+.6f*b:1+.25f*b;
+        float splash=k==1?1.65f+.3f*a:k==3?1.1f+.35f*b:k==2&&a>0?.9f+.3f*a:0;
+        int more=k==0?perks[1]+a:0;
         foreach(var e in enemies){
             if(e.life<=0)continue;
-            bool area=(kind==1||kind==5||kind==3)&&V.Distance(e.p,target.p)<(kind==3?1.1f:1.65f);
+            bool area=e!=target&&V.Distance(e.p,target.p)<splash;
             if(e!=target&&!area){
-                if(more<1||V.Distance(p,e.p)>range)continue;
+                if(more<1||V.Distance(t.p,e.p)>range)continue;
                 more--;
             }
             e.life-=dmg*(e==target?1:.68f);e.hit=.14f;
-            if(kind==2||perks[0]>0)e.slow=Max(e.slow,kind==2?1.6f:.42f);
-            if(extra==1)e.fire=2.5f;
-            if(extra==0)e.slow=Max(e.slow,1);
-            if(e==target||!area)shot?.Invoke(p,e.p,kind);
+            if(k==2)e.slow=Max(e.slow,1.6f+.5f*a);
+            if(perks[0]>0)e.slow=Max(e.slow,.42f);
+            if(k==3&&a>0){e.fire=Max(e.fire,1.5f+.5f*a);e.burn=Max(e.burn,14+10*a);}
+            if(!area)shot?.Invoke(t.p,e.p,k);
         }
     }
     float dt;
@@ -261,9 +272,10 @@ public sealed class Siege {
         lord=Bound(lord+move*dt*3.8f);
         V off=lord-Gate;if(off.magnitude<Wall)lord=Gate+(off.sqrMagnitude<1e-4f?V.down:off.normalized)*Wall;
         if(Abs(move.x)>.15f&&draw>.4f)face=Sign(move.x);
-        // Stand still on a build marker to build or upgrade.
+        // Stand still on the castle's repair ring to repair it; towers are built and upgraded
+        // from the menus that open beside them.
         int site=Near();
-        if(site>=0&&!Empty(site)&&CanBuy(site)&&move.sqrMagnitude<.01f){
+        if(site==4&&CanBuy(4)&&move.sqrMagnitude<.01f){
             build+=dt;
             if(build>=BuildTime){Buy();build=0;}
         }else build=0;
@@ -275,16 +287,13 @@ public sealed class Siege {
         if(left>0&&(spawn-=dt)<=0)Spawn();
         Shoot();
         Gather();
-        for(int i=0;i<4;i++){
-            var t=towers[i];if(t.level==0)continue;int k=t.kind;
-            Attack(t.p,k,4.75f+.16f*t.level,(k==1?27:k==2?10:15)*(1+.67f*(t.level-1))*Tower,ref t.timer);
-        }
+        foreach(var t in towers)if(t.level>0)Fire(t);
         if(Fusion&&blast<=0&&enemies.Count>0){
             blast=6;foreach(var e in enemies){e.slow=2;e.life-=52;burst?.Invoke(e.p,2);}
         }
         for(int i=enemies.Count-1;i>=0;i--){
             var e=enemies[i];e.hit-=dt;e.slow-=dt;e.fire-=dt;
-            if(e.fire>0)e.life-=dt*23;
+            if(e.fire>0)e.life-=dt*e.burn;
             float step=e.speed*dt*(e.slow>0?.45f:1);bool end;
             if(map==1){e.dist+=step;e.p=Along(e.lane,e.dist)+new V(e.offset,0);end=e.dist>=Length(e.lane);}
             else{

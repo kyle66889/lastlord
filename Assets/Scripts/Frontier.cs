@@ -8,7 +8,7 @@ using V=UnityEngine.Vector2;
 public partial class Frontier:MonoBehaviour {
     Camera cam;
     Siege game;
-    Texture2D royal,atlas,ui;
+    Texture2D royal,atlas,ui,coinIcon;
     Texture2D[] grounds;
     Shader cutout;
     Material paper,ink,shade,ring,foot,glow,chill,flash;
@@ -59,7 +59,7 @@ public partial class Frontier:MonoBehaviour {
         cam.transform.position=-cam.transform.forward*60;
         cam.clearFlags=CameraClearFlags.SolidColor;cam.backgroundColor=Hue(0x0A1A36);
         gameObject.AddComponent<AudioListener>();
-        royal=Resources.Load<Texture2D>("Royal");atlas=Resources.Load<Texture2D>("Atlas");ui=Resources.Load<Texture2D>("Ui");
+        royal=Resources.Load<Texture2D>("Royal");atlas=Resources.Load<Texture2D>("Atlas");ui=Resources.Load<Texture2D>("Ui");coinIcon=Resources.Load<Texture2D>("Coin");
         cutout=Resources.Load<Shader>("Cutout");
         quad=Quad();orb=Ball();
         grounds=new[]{Resources.Load<Texture2D>("Valley"),Resources.Load<Texture2D>("Maple")};
@@ -163,7 +163,7 @@ public partial class Frontier:MonoBehaviour {
         Sprite(tiles[tile],mat??ink,s-V.up*(height*.485f+lift),(flip?-w:w)*turn,height,Depth(s.y)-layer,roll);
     }
     readonly int[] building={13,14,15,12};
-    // Build plots: every site the ore can pay for, plus the one the hero stands on (4 is the gate).
+    // Build plots: every site the gold can pay for, plus the one the hero stands on (4 is the gate).
     bool Plot(int i,int near){
         bool done=i==4?game.gate>=game.Hp:game.towers[i].level==5;
         return !done&&(game.CanBuy(i)||near==i);
@@ -223,13 +223,7 @@ public partial class Frontier:MonoBehaviour {
         paper.mainTexture=grounds[game.map];
         Sprite(quad,paper,OnScreen(new V(ArtW/2,ArtH/2)),ArtW*view,ArtH*view,30);
         float time=game.clock,z=zoom;
-        // Mines: an ore heap about the size of an arrow tower with a crystal turning above it.
-        for(int i=0;i<3;i++){
-            var p=game.mines[i];Unit(7,p,112,0,0,game.raided[i]?flash:null);
-            var pos=Floor(p)+Vector3.up*(2.05f+.1f*Sin(time*3+i))*z-cam.transform.forward*1.6f;
-            Graphics.DrawMesh(gem,Matrix4x4.TRS(pos,Quaternion.Euler(0,time*91,15),Vector3.one*.5f*z),crystal,0,cam);
-            LightAt(Pixel(p,1.7f),46*z,game.raided[i]?0xFF6A4A:0x74FFFF);
-        }
+        Mines(time);
         Castle(time);
         int near=game.Near();
         for(int i=0;i<4;i++){
@@ -247,7 +241,7 @@ public partial class Frontier:MonoBehaviour {
             float roll=e.attack>0?Sin(time*12+e.offset*40)*16:Sin(a)*4;
             Unit(8+e.type,e.p,size,Abs(Sin(a))*4,roll,e.hit>0?flash:e.slow>0?chill:ink);
         }
-        Ore();
+        Coins();
         var lord=game.lord;
         Sprite(quad,shade,Pixel(lord)+new V(6,1)*z,54*z,19*z,Depth(Pixel(lord).y)+.4f);
         Sprite(quad,ring,Pixel(lord),58*z,20*z,Depth(Pixel(lord).y)-.04f);

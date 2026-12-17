@@ -3,8 +3,8 @@ using UnityEngine;
 using static UnityEngine.Mathf;
 using V=UnityEngine.Vector2;
 // Low-poly 3D models built in code with flat-shaded vertex colours (Facets shader): the archer
-// hero (separate parts, animated), the castle, and the ore chunks that roll out of mines and
-// fallen enemies.
+// hero (separate parts, animated), the castle, the gold mines and the gold coins that pop out of
+// mines and fallen enemies.
 public partial class Frontier {
     // Collects flat-shaded triangles; every face gets its own vertices so normals stay hard.
     class Kit {
@@ -50,11 +50,21 @@ public partial class Frontier {
             for(int r=0;r<rings;r++)for(int s=0;s<sides;s++)
                 Quad(grid[r,s],grid[r,s+1],grid[r+1,s+1],grid[r+1,s],col);
         }
+        // Short cylinder (a coin or a wheel): axis along the turn's up, both faces capped.
+        public void Disc(Vector3 c,float r,float h,int sides,int rim,int face,Quaternion? turn=null){
+            var q=turn??Quaternion.identity;Vector3 up=q*Vector3.up*(h/2);
+            for(int i=0;i<sides;i++){
+                float a0=2*PI*i/sides,a1=2*PI*(i+1)/sides;
+                var p0=c+q*new Vector3(Cos(a0)*r,0,Sin(a0)*r);var p1=c+q*new Vector3(Cos(a1)*r,0,Sin(a1)*r);
+                Quad(p0-up,p0+up,p1+up,p1-up,rim);
+                Tri(c+up,p1+up,p0+up,face);Tri(c-up,p0-up,p1-up,face);
+            }
+        }
         public Mesh Bake(){
             var m=new Mesh();m.SetVertices(v);m.SetColors(c);m.SetTriangles(t,0);m.RecalculateNormals();m.RecalculateBounds();return m;
         }
     }
-    Mesh torso,skull,cape,leg,sleeve,hand,bow,rope,rock,castle;
+    Mesh torso,skull,cape,leg,sleeve,hand,bow,rope,coin,goldMine,castle;
     Material solid;
     // Model scale: about 80 px tall on screen, a bit taller than a goblin next to her (about 65 px) and well under a tower.
     const float Hero=1.14f;
@@ -136,11 +146,72 @@ public partial class Frontier {
         k.Box(new Vector3(0,0,.5f),new Vector3(.012f,.012f,1),0xFFF6DB);
         rope=k.Bake();
         k=new Kit();
-        var rng=new System.Random(3);
-        k.Ball(Vector3.zero,new Vector3(.5f,.4f,.46f),0xB9C2CF,3,6,.35f,rng);
-        k.Ball(new Vector3(.18f,.18f,.1f),new Vector3(.16f,.2f,.14f),0x8FE3FF,2,4);
-        rock=k.Bake();
+        // Gold coin, 1 unit across: darker milled rim, raised face and a bright centre boss.
+        k.Disc(Vector3.zero,.5f,.1f,18,0xB87A16,0xF2B630);
+        k.Disc(Vector3.zero,.38f,.13f,18,0xD99A22,0xFFCF4A);
+        k.Disc(Vector3.zero,.15f,.15f,10,0xF0B83A,0xFFF0A6);
+        coin=k.Bake();
+        goldMine=GoldMine();
         castle=Castle();
+    }
+    // Gold mine, about 1.2 units tall: a sandstone outcrop with a timbered adit and gold veins,
+    // and in front of it a mine cart heaped with coins.
+    static Mesh GoldMine(){
+        var k=new Kit();var rng=new System.Random(11);
+        const int Sand=0xC98652,Sand2=0xB0703F,Sand3=0xD99A62,Timber=0x6B4423,Timber2=0x80552E,Iron=0x5C6470;
+        int[] golds={0xF2B630,0xFFCF4A,0xE0A324,0xFFDD6E};
+        float R()=>(float)rng.NextDouble();
+        k.Prism(new Vector3(0,0,.05f),.86f,.04f,12,0x6E5236,0x8A6A45);
+        // Outcrop: overlapping rough boulders, bigger at the back.
+        k.Ball(new Vector3(0,.52f,.3f),new Vector3(.62f,.56f,.42f),Sand,5,9,.22f,rng);
+        k.Ball(new Vector3(-.5f,.3f,.18f),new Vector3(.38f,.34f,.36f),Sand2,4,8,.28f,rng);
+        k.Ball(new Vector3(.52f,.26f,.2f),new Vector3(.36f,.3f,.34f),Sand3,4,8,.28f,rng);
+        k.Ball(new Vector3(.25f,.86f,.35f),new Vector3(.3f,.26f,.28f),Sand3,4,7,.3f,rng);
+        k.Ball(new Vector3(-.7f,.1f,-.15f),new Vector3(.16f,.12f,.15f),Sand2,3,6,.3f,rng);
+        // Timbered adit in the front face.
+        k.Box(new Vector3(0,.3f,-.08f),new Vector3(.36f,.5f,.06f),0x1E140E);
+        k.Box(new Vector3(-.21f,.3f,-.12f),new Vector3(.07f,.58f,.07f),Timber);
+        k.Box(new Vector3(.21f,.3f,-.12f),new Vector3(.07f,.58f,.07f),Timber);
+        k.Box(new Vector3(0,.61f,-.13f),new Vector3(.58f,.08f,.09f),Timber2);
+        k.Box(new Vector3(0,.68f,-.1f),new Vector3(.44f,.05f,.06f),Timber);
+        // Gold veins glinting out of the rock.
+        Vector3[] veins={new(-.48f,.5f,.0f),new(-.3f,.75f,.12f),new(.42f,.48f,.02f),new(.16f,1.02f,.2f),
+            new(.6f,.3f,-.1f),new(-.62f,.28f,-.05f),new(.3f,.7f,.05f),new(-.12f,.95f,.15f)};
+        for(int i=0;i<veins.Length;i++){
+            k.Ball(veins[i],Vector3.one*(.07f+.04f*R()),golds[i%4],2,5,.4f,rng);
+            k.Ball(veins[i]+new Vector3(.06f,-.04f,-.02f),Vector3.one*(.04f+.02f*R()),golds[(i+1)%4],2,4,.4f,rng);
+        }
+        // Mine cart: planked tub with iron bands on four wheels, rails beneath.
+        var cart=new Vector3(.36f,0,-.5f);
+        for(int s=-1;s<=1;s+=2)k.Box(cart+new Vector3(s*.12f,.03f,0),new Vector3(.035f,.03f,.7f),Iron);
+        for(int i=0;i<4;i++)k.Box(cart+new Vector3(0,.02f,-.28f+i*.19f),new Vector3(.36f,.025f,.05f),Timber);
+        k.Box(cart+new Vector3(0,.22f,0),new Vector3(.44f,.22f,.34f),Timber2);
+        k.Box(cart+new Vector3(0,.22f,-.172f),new Vector3(.46f,.04f,.02f),Iron);
+        k.Box(cart+new Vector3(0,.22f,.172f),new Vector3(.46f,.04f,.02f),Iron);
+        k.Box(cart+new Vector3(0,.33f,0),new Vector3(.47f,.03f,.37f),Iron);
+        for(int sx=-1;sx<=1;sx+=2)for(int sz=-1;sz<=1;sz+=2)
+            k.Disc(cart+new Vector3(sx*.235f,.09f,sz*.1f),.075f,.04f,8,0x3A3F48,0x7A828F,Quaternion.Euler(0,0,90));
+        // A heap of loose coins over the rim.
+        for(int i=0;i<46;i++){
+            float u=R()*2-1,w=R()*2-1,top=.34f+.16f*(1-Mathf.Max(Abs(u),Abs(w)))+.05f*R();
+            var at=cart+new Vector3(u*.2f,top,w*.15f);
+            k.Disc(at,.06f,.014f,8,0xB87A16,golds[i%4],Quaternion.Euler(R()*70-35,R()*360,R()*70-35));
+        }
+        k.Ball(cart+new Vector3(-.05f,.52f,0),Vector3.one*.06f,0xFFDD6E,2,5,.4f,rng);
+        // A few coins spilled on the ground.
+        for(int i=0;i<7;i++){
+            var at=cart+new Vector3(-.45f+R()*.3f,.012f,-.2f+R()*.35f);
+            k.Disc(at,.06f,.014f,8,0xB87A16,golds[i%4],Quaternion.Euler(R()*16-8,R()*360,R()*16-8));
+        }
+        var mesh=k.Bake();
+        // Darken the feet and crevices, warm the sunlit tops.
+        var colors=mesh.colors32;var vertices=mesh.vertices;
+        for(int i=0;i<vertices.Length;i++){
+            float light=Clamp01(.25f+vertices[i].y*.9f);
+            colors[i]=(Color)colors[i]*Color.Lerp(new Color(.55f,.5f,.55f),new Color(1.1f,1.03f,.95f),light);
+        }
+        mesh.colors32=colors;
+        return mesh;
     }
     static Mesh Castle(){
         var k=new Kit();
@@ -284,11 +355,12 @@ public partial class Frontier {
             var arrowPose=body*Matrix4x4.TRS(nock+new Vector3(0,0,.3f),Quaternion.identity,Vector3.one*.42f);
             Graphics.DrawMesh(shaft,arrowPose,wood,0,cam);Graphics.DrawMesh(head,arrowPose,steel,0,cam);Graphics.DrawMesh(fletch,arrowPose,feather,0,cam);
         }
-        // The ore she carries, stacked on her back like Kingshot's coin piles.
-        int pile=Min(18,CeilToInt(game.ore/20));
+        // The gold she carries, two stacks of coins on her back that grow with her purse.
+        int pile=Min(28,CeilToInt(game.ore/12));
         for(int i=0;i<pile;i++){
-            var spot=new Vector3((i%2==0?-.04f:.05f),.48f+i*.075f,-.24f-.02f*(i%3));
-            Draw(rock,body*Matrix4x4.TRS(spot,Quaternion.Euler(i*37,i*61,i*13),Vector3.one*.17f));
+            int row=i/2;float side=i%2==0?-.075f:.075f;
+            var spot=new Vector3(side+.012f*Sin(i*2.3f),.3f+row*.03f,-.24f-.01f*Cos(i*1.7f));
+            Draw(coin,body*Matrix4x4.TRS(spot,Quaternion.Euler(4*Sin(i*1.3f),i*47,4*Cos(i)),new Vector3(.22f,.2f,.22f)));
         }
     }
     void Castle(float time){
@@ -300,12 +372,26 @@ public partial class Frontier {
         tint.SetColor("_Tint",game.hurt>0?Color.Lerp(Color.white,new Color(1,.62f,.58f),.5f+.5f*Sin(time*18)):Color.white);
         Graphics.DrawMesh(castle,pose,solid,0,cam,0,tint);
     }
-    void Ore(){
+    // Loose coins stand on edge and keep turning, so they glint and read as pickups.
+    void Coins(){
         foreach(var l in game.loot){
             var at=Pixel(l.p);
-            Sprite(quad,shade,at,26*zoom,9*zoom,Depth(at.y)+.03f);
-            var pose=Matrix4x4.TRS(Floor(l.p)+Vector3.up*(.16f+l.h*.55f)*zoom,Quaternion.Euler(l.spin,l.spin*.6f,0),Vector3.one*.3f*zoom);
-            Graphics.DrawMesh(rock,pose,solid,0,cam);
+            Sprite(quad,shade,at,22*zoom,8*zoom,Depth(at.y)+.03f);
+            var turn=Quaternion.Euler(0,l.spin+game.clock*160,0)*Quaternion.Euler(90,0,0);
+            var pose=Matrix4x4.TRS(Floor(l.p)+Vector3.up*(.17f+l.h*.55f)*zoom,turn,Vector3.one*.32f*zoom);
+            Graphics.DrawMesh(coin,pose,solid,0,cam);
+        }
+    }
+    void Mines(float time){
+        for(int i=0;i<3;i++){
+            var p=game.mines[i];var feet=Pixel(p);bool raided=game.raided[i];
+            Sprite(quad,shade,feet+new V(4,-2)*zoom,118*zoom,46*zoom,Depth(feet.y)+.5f);
+            tint.SetColor("_Tint",raided?Color.Lerp(Color.white,new Color(1,.55f,.5f),.5f+.5f*Sin(time*14)):Color.white);
+            Graphics.DrawMesh(goldMine,Matrix4x4.TRS(Floor(p),Quaternion.Euler(0,-8,0),Vector3.one*zoom),solid,0,cam,0,tint);
+            // A big coin turns above the mine, glowing gold (red while a wolf rider is raiding it).
+            var pos=Floor(p)+Vector3.up*(1.45f+.08f*Sin(time*3+i))*zoom-cam.transform.forward*1.6f;
+            Graphics.DrawMesh(coin,Matrix4x4.TRS(pos,Quaternion.Euler(0,time*120+i*50,0)*Quaternion.Euler(90,0,0),Vector3.one*.34f*zoom),solid,0,cam);
+            LightAt(Pixel(p,1.45f),40*zoom,raided?0xFF6A4A:0xFFD45A);
         }
     }
 }

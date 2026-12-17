@@ -18,9 +18,10 @@ public partial class Frontier {
     readonly string[] posts={"箭塔","火炮","冰塔","火焰塔"};
     readonly string[] tips={
         "拖动屏幕移动射手，她会自动射击射程内最近的敌人",
-        "矿点会定时弹出矿石，走过去就能捡起来背在身上",
-        "背着矿石走到金色光圈上，就能选择要建的塔",
-        "击败敌人会掉落矿石，敌人扎堆时点右下角放齐射"
+        "金矿会定时弹出金币，走过去就能捡起来背在身上",
+        "背着金币走到金色光圈上，就能选择要建的塔",
+        "走到建好的塔旁边，可以选择升级方向",
+        "击败敌人会掉落金币，敌人扎堆时点右下角放齐射"
     };
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot(){
@@ -91,19 +92,15 @@ public partial class Frontier {
             if(stick==-99)motion=new V((Input.GetKey(KeyCode.D)?1:0)-(Input.GetKey(KeyCode.A)?1:0),(Input.GetKey(KeyCode.W)?1:0)-(Input.GetKey(KeyCode.S)?1:0));
             if(Input.GetKeyDown(KeyCode.Space))Volley();
             int old=game.gate,ore=(int)(game.ore/10),wave=game.wave;
-            int[] levels=new int[4];for(int i=0;i<4;i++)levels[i]=game.towers[i].level;
             int picked=game.picked;
             int ticks=CeilToInt(dt*speed*45);
             for(int i=0;i<ticks;i++)game.Step(dt*speed/ticks,motion);
-            for(int i=0;i<4;i++)if(game.towers[i].level>levels[i]&&levels[i]>0){
-                Play(2);Say(posts[game.towers[i].kind]+"升到 "+game.towers[i].level+" 级");
-            }
             chime-=dt;
             if(game.picked>picked&&chime<=0){Play(2);chime=.15f;}
             if(game.gate>old){Play(2);Say("城门已修复");}
             else if(game.gate<old)Play(3);
             if(wave!=game.wave){
-                Play(1);Say(game.wave==10?"最后一波  ·  食人魔首领出洞":game.wave==5?"第五波  ·  兽人精英来袭":game.wave==2?"狼骑兵会打断采矿，先射倒它们":"第 "+game.wave+" 波来袭");
+                Play(1);Say(game.wave==10?"最后一波  ·  食人魔首领出洞":game.wave==5?"第五波  ·  兽人精英来袭":game.wave==2?"狼骑兵会抢占金矿，先射倒它们":"第 "+game.wave+" 波来袭");
             }
             if(notice<=0&&tip<tips.Length&&game.wave<=1)Say(tips[tip++],4);
             if(!Active){
@@ -139,7 +136,28 @@ public partial class Frontier {
     readonly string[] perks={"射速快 · 单体","高伤 · 范围","减速敌人","灼烧 · 小范围"};
     void Choose(int kind){
         if(game.Build(kind)){Play(2);Say(posts[kind]+"建造完成");}
-        else {Play(3);Say("矿石不足，先去捡矿石");}
+        else {Play(3);Say("金币不足，先去捡金币");}
+    }
+    // Upgrade popup: shown above a built tower while the hero stands beside it.
+    readonly string[] paths={"连珠箭","穿甲箭","重炮弹","速射炮","霜冻领域","冰锥","烈焰灼烧","爆燃"};
+    readonly string[] pathInfo={"每级多射一个敌人","伤害 +35% · 射程更远","伤害 +35% · 爆炸更大","射速 +30%",
+        "范围减速 · 冻得更久","伤害 +60% · 射速 +15%","点燃敌人 · 持续掉血","伤害 +25% · 范围更大"};
+    int UpgradeTarget{get{
+        if(!Active)return -1;int i=game.Near();
+        return i>=0&&i<4&&game.towers[i].level>0&&game.towers[i].level<5?i:-1;
+    }}
+    // Sits just above the tower's roof, pushed back inside the screen near the edges.
+    Rect UpgradePanel{get{
+        var t=game.towers[UpgradeTarget];V foot=Pixel(t.p);
+        const float w=460,h=240;
+        float roof=foot.y-TowerHeight(t)*zoom;
+        return new Rect(Clamp(foot.x-w/2,12,708-w),Clamp(roof-h-14,top+120,bottom-h-200),w,h);
+    }}
+    Rect UpgradeCard(int j){var r=UpgradePanel;return new Rect(r.x+12+j*222,r.y+56,214,170);}
+    void Improve(int path){
+        var t=game.towers[game.Near()];
+        if(game.Upgrade(path)){Play(2);Say(posts[t.kind]+"升到 "+t.level+" 级  ·  "+paths[t.kind*2+path]);}
+        else {Play(3);Say("金币不足，先去捡金币");}
     }
     void Handle(int id,V px,bool down,bool up,bool cancel){
         V p=new V(px.x/scale,H-px.y/scale);
@@ -175,6 +193,10 @@ public partial class Frontier {
             if(SpeedButton.Contains(p)){speed=3-speed;Play(0);return;}
             if(V.Distance(p,SkillButton)<SkillRadius+8){Volley();return;}
             if(Menu)for(int k=0;k<4;k++)if(BuildCard(k).Contains(p)){Choose(k);return;}
+            if(UpgradeTarget>=0){
+                for(int j=0;j<2;j++)if(UpgradeCard(j).Contains(p)){Improve(j);return;}
+                if(UpgradePanel.Contains(p))return;
+            }
             if(game.phase==Siege.Phase.Ready&&ReadyButton.Contains(p)){game.wait=0;return;}
             if(stick==-99){origin=p;stick=id;stickMoved=false;}
         }

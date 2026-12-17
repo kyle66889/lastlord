@@ -49,7 +49,7 @@ public static class Builder {
                     var dest=want?s.towers[j].p+new Vector2(0,-.6f):s.mines[1];
                     if(!want){float best=4;foreach(var l in s.loot)if(l.source<0&&Vector2.Distance(l.p,s.lord)<best){best=Vector2.Distance(l.p,s.lord);dest=l.p;}}
                     v=dest-s.lord;if(v.magnitude<.25f)v=Vector2.zero;
-                    if(want&&s.Near()==j&&s.towers[j].level==0)s.Build(j);
+                    if(want&&s.Near()==j){if(s.towers[j].level==0)s.Build(j);else s.Upgrade(s.towers[j].level%2);}
                     if(s.enemies.Count>=6||s.wave==10)s.Cast();
                     s.Step(1f/30,v.normalized);
                     if(s.towers[j].level>before)builds++;
