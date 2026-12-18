@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>青松峡谷 · 美术预览</title>
+<style>
+body{margin:0;background:#102622;display:grid;place-content:center;min-height:100dvh;font:600 15px system-ui}
+canvas{display:block;width:min(100vw,51vh);height:auto}
+nav{display:flex;gap:8px;justify-content:center;padding:9px}
+button{background:#23463f;border:0;border-radius:24px;color:#fff;padding:9px 19px;cursor:pointer;font:inherit}
+[aria-pressed=true]{background:#ffe3a0;color:#372514}
+</style>
+<canvas width="941" height="1672" aria-label="青松峡谷战场美术合成预览"></canvas>
+<nav><button>战斗</button><button>开局</button><button>地形</button></nav>
+<script>
+const ctx=document.querySelector('canvas').getContext('2d')
+const images=['Bend','Riders','Coin'].map(n=>{
+  const img=new Image()
+  img.src='../Assets/Resources/'+n+'.png'
+  return img
+})
+const [ground,sheet,coin]=images
+const cells=[[36,10,230,276],[379,9,188,285],[664,12,252,270],[991,10,207,278],
+  [34,347,256,240],[342,355,249,223],[626,330,286,254],[928,338,315,251],
+  [55,634,217,298],[362,629,216,305],[673,628,222,305],[994,614,213,314],
+  [31,948,263,295],[335,965,271,266]]
+function oval(x,y,w,h,color,edge){
+  ctx.beginPath()
+  ctx.ellipse(x,y,w,h,0,0,Math.PI*2)
+  ctx.fillStyle=color
+  ctx.fill()
+  if(edge){ctx.strokeStyle=edge;ctx.lineWidth=3;ctx.stroke()}
+}
+function unit(i,x,y,size,flip=false){
+  const h=size*941/720,w=h*cells[i][2]/cells[i][3]
+  if(i>=4&&i<8)oval(x,y,h*.47,h*.3,'#ff55554a','#ff9b99')
+  oval(x-w*.15,y-h*.04,w*.51,h*.11,'#14263160')
+  ctx.save()
+  ctx.translate(x,y)
+  if(flip)ctx.scale(-1,1)
+  ctx.drawImage(sheet,...cells[i],-w/2,-h*.985,w,h)
+  ctx.restore()
+}
+function plot(x,y){
+  ctx.save()
+  ctx.translate(x,y)
+  ctx.beginPath()
+  ctx.moveTo(-79,0)
+  ctx.lineTo(0,-59)
+  ctx.lineTo(79,0)
+  ctx.lineTo(0,59)
+  ctx.closePath()
+  ctx.fillStyle='#10332290'
+  ctx.fill()
+  ctx.strokeStyle='white'
+  ctx.lineWidth=6
+  ctx.setLineDash([23,8])
+  ctx.stroke()
+  ctx.drawImage(coin,-47,-16,32,32)
+  ctx.fillStyle='white'
+  ctx.font='bold 32px system-ui'
+  ctx.fillText('40',-9,11)
+  ctx.restore()
+}
+const tabs=[...document.querySelectorAll('button')]
+function paint(mode){
+  tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===mode))
+  ctx.drawImage(ground,0,0)
+  if(mode===2)return
+  ctx.setLineDash([9,14])
+  oval(507,834,361,296,'transparent','#ffde8f99')
+  ctx.setLineDash([])
+  unit(12,245,560,208)
+  ctx.fillStyle='#163831'
+  ctx.fillRect(146,267,198,24)
+  ctx.fillStyle='#39df4f'
+  ctx.fillRect(152,273,186,12)
+  for(const [x,y] of [[150,769],[806,1040],[230,1350]])unit(13,x,y,83)
+  for(const [i,x,y] of [[8,343,871],[9,670,721],[10,640,1160],[11,196,1044]]){
+    if(mode===1)plot(x,y)
+    else unit(i,x,y,i===8?145:150)
+  }
+  oval(507,834,42,28,'#facc4344','#ffe886')
+  unit(0,507,834,94,mode===0)
+  if(mode===0){
+    for(const [i,x,y,h] of [[4,512,1005,57],[5,462,1068,52],[4,430,1120,57],[6,345,1166,80],[4,268,1207,59],[5,198,1220,52],[7,75,1224,105]])unit(i,x,y,h)
+    for(const [x,y] of [[556,954],[440,965],[403,1010],[488,1106]])ctx.drawImage(coin,x,y,27,27)
+  }
+}
+Promise.all(images.map(i=>i.decode())).then(()=>{
+  tabs.forEach((b,i)=>b.onclick=()=>paint(i))
+  paint(0)
+})
+</script>
+</html>

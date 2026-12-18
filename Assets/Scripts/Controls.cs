@@ -17,9 +17,9 @@ public partial class Frontier {
     string message;
     readonly string[] posts={"箭塔","火炮","冰塔","火焰塔"};
     readonly string[] tips={
-        "拖动屏幕移动射手，她会自动射击射程内最近的敌人",
+        "拖动屏幕移动领主，领主会自动射击射程内最近的敌人",
         "金矿会定时弹出金币，走过去就能捡起来背在身上",
-        "背着金币走到金色光圈上，就能选择要建的塔",
+        "背着金币走到塔位上，就能选择要建的塔",
         "走到建好的塔旁边，可以选择升级方向",
         "击败敌人会掉落金币，敌人扎堆时点右下角放齐射"
     };
@@ -51,7 +51,7 @@ public partial class Frontier {
         game=new Siege(stage,rank,Random.Range(0,1000000));
         game.shot=(a,b,k)=>Effect(a,b,k);
         game.burst=(p,k)=>Effect(p,p,k,true);
-        ResetTouch();fx=0;System.Array.Clear(effects,0,effects.Length);System.Array.Clear(arrows,0,arrows.Length);
+        ResetTouch();yaw=145;stride=0;fx=0;System.Array.Clear(effects,0,effects.Length);System.Array.Clear(arrows,0,arrows.Length);
         mode=ScreenMode.Play;settled=false;speed=1;tip=0;notice=0;
         Follow(0,true);
     }
@@ -100,7 +100,7 @@ public partial class Frontier {
             if(game.gate>old){Play(2);Say("城门已修复");}
             else if(game.gate<old)Play(3);
             if(wave!=game.wave){
-                Play(1);Say(game.wave==10?"最后一波  ·  食人魔首领出洞":game.wave==5?"第五波  ·  兽人精英来袭":game.wave==2?"狼骑兵会抢占金矿，先射倒它们":"第 "+game.wave+" 波来袭");
+                Play(1);Say(game.wave==10?"最后一波  ·  首领来袭":game.wave==5?"第五波  ·  精英来袭":game.wave==2?"快兵会抢占金矿，先射倒它们":"第 "+game.wave+" 波来袭");
             }
             if(notice<=0&&tip<tips.Length&&game.wave<=1)Say(tips[tip++],4);
             if(!Active){
@@ -129,7 +129,7 @@ public partial class Frontier {
     Rect ReadyButton=>new Rect(230,top+104,260,54);
     V SkillButton=>new V(636,bottom-104);
     const float SkillRadius=64;
-    V CastleTop=>Pixel(Siege.Gate,2.5f);
+    V CastleTop=>Pixel(game.Gate,3.65f);
     // Build menu: shown while the hero stands on an empty site.
     bool Menu=>Active&&game.Empty(game.Near());
     Rect BuildCard(int k)=>new Rect(22+k*170,bottom-392,158,178);

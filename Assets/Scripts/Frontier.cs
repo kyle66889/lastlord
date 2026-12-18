@@ -3,7 +3,7 @@ using UnityEngine;
 using static UnityEngine.Mathf;
 using V=UnityEngine.Vector2;
 
-// Battlefield renderer: the painted valley (Valley.png) is the ground layer and every unit,
+// Battlefield renderer: the painted valley (Bend.png) is the ground layer and every unit,
 // tower and effect is a camera-facing card or lit mesh placed in the same 3D scene.
 public partial class Frontier:MonoBehaviour {
     Camera cam;
@@ -11,18 +11,19 @@ public partial class Frontier:MonoBehaviour {
     Texture2D royal,atlas,ui,coinIcon;
     Texture2D[] grounds;
     Shader cutout;
+    Material enemyRing,rangeRing,plotMat,route;
     Material paper,ink,shade,ring,foot,glow,chill,flash;
     Mesh quad,orb,gem,shaft,head,fletch;
     Material crystal,brass,wood,steel,feather,plain;
     Mesh[] tiles=new Mesh[16];
     MaterialPropertyBlock tint;
     static Color32 Hue(int c)=>new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,255);
-    // Sprite cells in Atlas.png (1254 x 1254), measured from the alpha channel with a small margin.
+    // Riders.png: mounted directions, red army, towers, buildings and portraits.
     static readonly Rect[] cells={
-        new Rect(13,28,302,271),new Rect(329,35,286,264),new Rect(633,34,295,264),new Rect(971,7,267,297),
-        new Rect(10,315,308,293),new Rect(331,329,291,280),new Rect(636,336,299,275),new Rect(963,369,274,211),
-        new Rect(27,644,254,262),new Rect(375,621,224,295),new Rect(606,661,295,231),new Rect(930,633,318,277),
-        new Rect(47,929,223,307),new Rect(375,920,196,328),new Rect(654,943,236,295),new Rect(969,931,256,307)
+        new Rect(36,10,230,276),new Rect(379,9,188,285),new Rect(664,12,252,270),new Rect(991,10,207,278),
+        new Rect(34,347,256,240),new Rect(342,355,249,223),new Rect(626,330,286,254),new Rect(928,338,315,251),
+        new Rect(55,634,217,298),new Rect(362,629,216,305),new Rect(673,628,222,305),new Rect(994,614,213,314),
+        new Rect(31,948,263,295),new Rect(335,965,271,266),new Rect(668,996,240,218),new Rect(948,951,291,291)
     };
     // UI pieces in Ui.png (512 x 256), cut from the concept art.
     static readonly Rect pauseUV=new Rect(200,0,76,66),oreUV=new Rect(280,0,52,44),
@@ -59,12 +60,16 @@ public partial class Frontier:MonoBehaviour {
         cam.transform.position=-cam.transform.forward*60;
         cam.clearFlags=CameraClearFlags.SolidColor;cam.backgroundColor=Hue(0x0A1A36);
         gameObject.AddComponent<AudioListener>();
-        royal=Resources.Load<Texture2D>("Royal");atlas=Resources.Load<Texture2D>("Atlas");ui=Resources.Load<Texture2D>("Ui");coinIcon=Resources.Load<Texture2D>("Coin");
+        royal=Resources.Load<Texture2D>("Royal");atlas=Resources.Load<Texture2D>("Riders");ui=Resources.Load<Texture2D>("Ui");coinIcon=Resources.Load<Texture2D>("Coin");
         cutout=Resources.Load<Shader>("Cutout");
         quad=Quad();orb=Ball();
-        grounds=new[]{Resources.Load<Texture2D>("Valley"),Resources.Load<Texture2D>("Maple")};
+        grounds=new[]{Resources.Load<Texture2D>("Bend"),Resources.Load<Texture2D>("Maple")};
         paper=Sheet(grounds[0]);ink=Sheet(atlas);
         shade=Sheet(null,1,0x291909,.54f);ring=Sheet(null,2,0x54EBFF);
+        enemyRing=Sheet(null,4,0xff5666,.88f);
+        rangeRing=Sheet(null,5,0xffdf8c,.52f);
+        plotMat=Sheet(null,6);
+        route=Sheet(null,7,0xff4837,.77f);
         foot=Sheet(null,2,0xFFED63);glow=Sheet(null,3);chill=Sheet(atlas,0,0x80DDFF);
         flash=Sheet(atlas,0,0xFF8877);
         for(int i=0;i<16;i++){
@@ -124,16 +129,16 @@ public partial class Frontier:MonoBehaviour {
     // ---- Coordinates -------------------------------------------------------------------------
     // Siege works in field units (x: -4.95..4.95, z: -8 gate .. 9 cave). The valley painting is
     // 941 x 1672; a field unit is 78.4 px across and 64.4 px deep on it (painted perspective).
-    // The painting is shown 1.3x larger than the screen and the camera follows the hero,
+    // The painting is shown 1.16x larger than the screen and the camera follows the hero,
     // clamped so the painting always covers the whole screen.
-    const float ArtW=941,ArtH=1672,UnitX=78.4f,UnitZ=64.4f,Closer=1.3f;
+    const float ArtW=941,ArtH=1672,UnitX=78.4f,UnitZ=64.4f,Closer=1.16f;
     float view,offX,offY;
     float zoom=>view*ArtW/720;
     void Fit()=>view=Max(720/ArtW,H/ArtH)*Closer;
-    // Keeps the hero a little below the middle of the screen, so more of the road ahead shows.
+    // Keep the hall and lower bend in view at spawn.
     void Follow(float dt,bool snap=false){
         V hero=Art(game.lord);
-        float x=Clamp(360-hero.x*view,720-ArtW*view,0),y=Clamp(H*.6f-hero.y*view,H-ArtH*view,0);
+        float x=Clamp(360-hero.x*view,720-ArtW*view,0),y=Clamp(H*.54f-hero.y*view,H-ArtH*view,0);
         float k=snap?1:1-Exp(-dt*5);
         offX=Lerp(offX,x,k);offY=Lerp(offY,y,k);
     }
@@ -159,33 +164,32 @@ public partial class Frontier:MonoBehaviour {
     void Unit(int tile,V p,float height,float lift=0,float roll=0,Material mat=null,bool flip=false,bool shadow=true,float layer=0,float turn=1){
         height*=zoom;lift*=zoom;
         V s=Pixel(p);float w=height*cells[tile].width/cells[tile].height;
-        if(shadow)Sprite(quad,shade,s+new V(2,-2),w*.9f,height*.22f,Depth(s.y)+.035f);
+        if(shadow)Sprite(quad,shade,s+new V(-w*.19f,-height*.055f),w*1.25f,height*.32f,Depth(s.y)+.035f);
         Sprite(tiles[tile],mat??ink,s-V.up*(height*.485f+lift),(flip?-w:w)*turn,height,Depth(s.y)-layer,roll);
     }
-    readonly int[] building={13,14,15,12};
+    readonly int[] building={8,9,10,11};
     // Build plots: every site the gold can pay for, plus the one the hero stands on (4 is the gate).
     bool Plot(int i,int near){
         bool done=i==4?game.gate>=game.Hp:game.towers[i].level==5;
         return !done&&(game.CanBuy(i)||near==i);
     }
     // The castle repair plot sits beside the castle, out of the way of the attackers in front.
-    public static readonly V Repair=Siege.Gate+new V(1.6f,-.5f);
-    V PlotAt(int i)=>i==4?Pixel(Repair):Pixel(game.towers[i].p)+new V(0,game.towers[i].level==0?0:26*zoom);
-    V PlotSize=>new V(100*zoom,48*zoom);
+    V Repair=>game.Gate+new V(1.55f,.62f);
+    V PlotAt(int i)=>i==4?Pixel(Repair):Pixel(game.towers[i].p)+new V(0,game.towers[i].level==0?0:46*zoom);
+    V PlotSize=>new V(128*zoom,96*zoom);
     void Plots(int near){
         V size=PlotSize;
         for(int i=0;i<=4;i++){
             if(!Plot(i,near))continue;
             V c=PlotAt(i);float d=Depth(c.y)+.9f;bool can=game.CanBuy(i);
-            tint.SetColor("_Tint",new Color(.22f,.4f,.14f,.5f));Sprite(quad,shade,c,size.x,size.y,d,0,tint);
+            tint.SetColor("_Tint",near==i?new Color(.1f,.36f,1,.86f):new Color(.06f,.17f,.1f,.55f));
+            Sprite(quad,plotMat,c,size.x,size.y,d,0,tint);
             float k=near==i&&can?Clamp01(game.build/Siege.BuildTime):0;
             if(k>0){
                 tint.SetColor("_Tint",new Color(.55f,.92f,.38f,.9f));
                 Sprite(quad,plain,new V(c.x-size.x*.4f*(1-k),c.y),size.x*.8f*k,size.y*.2f,d-.01f,0,tint);
             }
-            float pulse=near==i?1:.55f+.45f*Sin(Time.unscaledTime*5);
-            tint.SetColor("_Tint",can?new Color(1f,.84f,.42f,pulse):new Color(1f,.58f,.46f,.88f));
-            Sprite(quad,foot,c,size.x,size.y,d-.02f,0,tint);
+
         }
     }
     readonly int[] accents={0xFFE256,0xFF5821,0x57E8FF,0xFFB12C,0xFFF0B4,0xFF5821,0xC6FF48,0xFFE276};
@@ -218,11 +222,18 @@ public partial class Frontier:MonoBehaviour {
             Graphics.DrawMesh(fletch,pose,feather,0,cam);
         }
     }
-    float TowerHeight(Siege.Post t)=>(t.kind==0?178:t.kind==3?150:t.kind==2?140:130)+6*t.level;
+    float TowerHeight(Siege.Post t)=>(t.kind==0?139:t.kind==3?148:t.kind==2?144:142)+6*t.level;
     void Paint(float dt){
         paper.mainTexture=grounds[game.map];
         Sprite(quad,paper,OnScreen(new V(ArtW/2,ArtH/2)),ArtW*view,ArtH*view,30);
         float time=game.clock,z=zoom;
+        if(game.map==0){
+            // Advance the markers in field distance, so they turn with the road.
+            for(float d=time%1.18f;d<game.Length(2)-.3f;d+=1.18f){
+                V a=Pixel(game.Along(2,d)),dir=Pixel(game.Along(2,d+.25f))-a;
+                Sprite(quad,route,a,15*z,16*z,27,-Atan2(dir.y,dir.x)*Rad2Deg);
+            }
+        }
         Mines(time);
         Castle(time);
         int near=game.Near();
@@ -239,15 +250,17 @@ public partial class Frontier:MonoBehaviour {
             if(e.fire>0)LightAt(Pixel(e.p,.23f),54*z,0xFF5B0E);
             // At the castle they hack at it: a quick lunge and swing.
             float roll=e.attack>0?Sin(time*12+e.offset*40)*16:Sin(a)*4;
-            Unit(8+e.type,e.p,size,Abs(Sin(a))*4,roll,e.hit>0?flash:e.slow>0?chill:ink);
+            var feet=Pixel(e.p);
+            float diameter=size*z*.94f;
+            Sprite(quad,enemyRing,feet,diameter,diameter*.64f,Depth(feet.y)+.08f);
+            bool left=game.Along(e.lane,e.dist+.4f).x<game.Along(e.lane,e.dist-.4f).x;
+            Unit(4+e.type,e.p,size,Abs(Sin(a))*4,roll,e.hit>0?flash:e.slow>0?chill:ink,left);
         }
         Coins();
         var lord=game.lord;
-        Sprite(quad,shade,Pixel(lord)+new V(6,1)*z,54*z,19*z,Depth(Pixel(lord).y)+.4f);
-        // Contact shadow: a tight dark core right under her feet (light comes from the top left).
-        tint.SetColor("_Tint",new Color(.1f,.07f,.04f,.5f));
-        Sprite(quad,shade,Pixel(lord)+new V(3,0)*z,30*z,10*z,Depth(Pixel(lord).y)+.39f,0,tint);
-        Sprite(quad,ring,Pixel(lord),58*z,20*z,Depth(Pixel(lord).y)-.04f);
+        float range=Siege.Range*UnitX*view;
+        Sprite(quad,rangeRing,Pixel(lord),2*range,2*Siege.Range*UnitZ*view,26);
+        Sprite(quad,foot,Pixel(lord),65*z,43*z,Depth(Pixel(lord).y)+.05f);
         Archer(dt);
         Arrows(dt);
         for(int i=0;i<effects.Length;i++){

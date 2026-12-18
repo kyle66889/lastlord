@@ -37,7 +37,7 @@ public partial class Frontier {
     }
     void Icon(Rect r,Rect uv)=>GUI.DrawTextureWithTexCoords(r,ui,UV(uv,512,256));
     void Coin(Rect r)=>GUI.DrawTexture(r,coinIcon,ScaleMode.ScaleToFit);
-    float EnemySize(Siege.Foe e)=>(e.type==3?150:e.type==2?108:e.type==1?78:56)*Lerp(.78f,1.1f,(9-e.p.y)/17);
+    float EnemySize(Siege.Foe e)=>(e.type==3?110:e.type==2?81:e.type==1?53:59)*Lerp(.78f,1.1f,(9-e.p.y)/17);
     // Translucent dark chip used for every small readout.
     void Chip(float x,float y,float w,float h,float alpha=.55f)=>RectAt(x,y,w,h,Deep,alpha,h/2);
     void Home(){
@@ -52,7 +52,7 @@ public partial class Frontier {
         Text(Siege.Names[0],138,MenuY+8,300,60,40,White,TextAnchor.MiddleLeft);
         Text("十波守城  ·  第五波精英  ·  第十波首领",140,MenuY+62,440,38,20,0xD8F5C8,TextAnchor.MiddleLeft);
         Text("出战 ›",440,MenuY,150,112,34,Gold);
-        Text("移动射手  ·  捡金币建塔  ·  守住城池",0,MenuY+140,720,44,21);
+        Text("移动领主  ·  捡金币建塔  ·  守住城池",0,MenuY+140,720,44,21);
         Text("单关试玩版  ·  不含任何付费内容",0,bottom-70,720,50,20,Dim);
     }
     // The plots themselves are drawn on the ground (Frontier.Plots); here go their prices, the
@@ -81,7 +81,7 @@ public partial class Frontier {
             Text(cost+" "+arrow,e.x-10,e.y-23,64,46,21,Gold,TextAnchor.MiddleLeft);
             return;
         }
-        float iw=size.y*.62f;
+        float iw=size.y*.28f;
         Coin(new Rect(c.x-size.x*.36f,c.y-iw*.5f,iw,iw));
         Text(cost.ToString(),c.x-size.x*.36f+iw+2,c.y-size.y/2,size.x*.6f,size.y,Max(24,RoundToInt(27*zoom)),can?White:0xFFC2B5,TextAnchor.MiddleLeft);
     }
@@ -96,7 +96,7 @@ public partial class Frontier {
         for(int i=0;i<3;i++){
             V p=Pixel(game.mines[i])+V.up*24;
             if(game.raided[i]){
-                Chip(p.x-66,p.y-15,132,30,.8f);Text("狼骑兵捣乱",p.x-66,p.y-16,132,32,17,0xFFC9B8);
+                Chip(p.x-66,p.y-15,132,30,.8f);Text("敌军袭矿",p.x-66,p.y-16,132,32,17,0xFFC9B8);
             }else if(game.phase==Siege.Phase.Ready){
                 Chip(p.x-38,p.y-14,76,28);Text("+"+game.rates[i]+"/秒",p.x-38,p.y-15,76,30,17,0x9BF7FF);
             }
@@ -191,7 +191,7 @@ public partial class Frontier {
         V c=SkillButton;float r=SkillRadius;float cd=game.skill;bool ready=cd<=0;
         RectAt(c.x-r-6,c.y-r-2,2*r+12,2*r+12,Deep,.5f,r+6);
         RectAt(c.x-r-5,c.y-r-5,2*r+10,2*r+10,ready?0xFFE08A:Trim,1,r+5);
-        Icon(new Rect(c.x-r,c.y-r,2*r,2*r),archerUV);
+        GUI.DrawTextureWithTexCoords(new Rect(c.x-r,c.y-r,2*r,2*r),atlas,UV(cells[15],1254,1254));
         if(!ready){
             RectAt(c.x-r,c.y-r,2*r,2*r,0x000000,.55f,r);
             Text(CeilToInt(cd).ToString(),c.x-r,c.y-r,2*r,2*r,40);
@@ -204,7 +204,7 @@ public partial class Frontier {
         }else{
             float glow=.25f+.2f*Sin(Time.unscaledTime*4);
             RectAt(c.x-r-12,c.y-r-12,2*r+24,2*r+24,Gold,glow*.5f,r+12);
-            Icon(new Rect(c.x-r,c.y-r,2*r,2*r),archerUV);
+            GUI.DrawTextureWithTexCoords(new Rect(c.x-r,c.y-r,2*r,2*r),atlas,UV(cells[15],1254,1254));
         }
         Chip(c.x-42,c.y+r-6,84,30,.8f);
         Text("齐射",c.x-42,c.y+r-7,84,32,19,ready?Gold:Dim);
@@ -229,7 +229,7 @@ public partial class Frontier {
         Panel(80,Mid-254,560,pause?600:520);
         Text(pause?"暂停守城":win?"峡谷守住了！":"城门失守",80,Mid-236,560,84,48,Gold);
         Text(Siege.Names[game.map]+"   ·   第 "+game.wave+" 波   ·   击杀 "+game.kills,80,Mid-150,560,49,25);
-        Text(pause?"走到塔位或塔旁可建造升级，站在城池光圈上修城":win?"英雄等级 "+(rank+1)+"   ·   永久伤害 +"+(5*rank)+"%":"开局先建箭塔，再去远处的金矿",80,Mid-102,560,48,22,Dim);
+        Text(pause?"走到塔位或塔旁可建造升级，站在城池旁上修城":win?"英雄等级 "+(rank+1)+"   ·   永久伤害 +"+(5*rank)+"%":"开局先建箭塔，再去远处的金矿",80,Mid-102,560,48,22,Dim);
         Button(pause?"继续守城":win?"再战一局":"重试本关",127,Mid-24,466,84,true);
         Button(pause?"重新开始":"返回主页",127,Mid+74,466,78);
         if(pause){

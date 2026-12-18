@@ -21,7 +21,7 @@ public sealed class Siege {
         public Post(int k,float x,float z){kind=k;p=new V(x,z);}
     }
     // The castle: a building on the field. Enemies that reach it crowd round and hack at it.
-    public static readonly V Gate=new V(0,-5.2f);
+    public readonly V Gate;
     public const float Wall=1.1f;
     public static float[] Bite={4,4,17,66};
     // Early waves hit the castle softer, so a new player can leave it to fetch gold: wave 1 bites
@@ -68,7 +68,13 @@ public sealed class Siege {
     public static readonly string[] Names={"青松峡谷","赤枫双隘"};
     public Siege(int level,int growth=0,int seed=42){
         map=level;rank=growth;random=new Random(seed);
-        if(map==1)Maple();
+        Gate=map==1?new V(0,-5.2f):Art(245,560);
+        if(map==1)Maple();else Bend();
+        marks=new float[paths.Length][];
+        for(int i=0;i<paths.Length;i++){
+            marks[i]=new float[paths[i].Length];
+            for(int j=1;j<paths[i].Length;j++)marks[i][j]=marks[i][j-1]+V.Distance(paths[i][j-1],paths[i][j]);
+        }
     }
     // Field position of a pixel on the 941 x 1672 background painting (see Frontier.Art).
     public static V Art(float x,float y)=>new V((x-470.5f)/78.4f,9-(y-236)/64.4f);
@@ -86,10 +92,23 @@ public sealed class Siege {
         float[] middle={470,195, 470,420, 470,600, 468,668};
         float[] tail={474,760, 477,1000, 474,1325};
         paths=new[]{Trail(side,tail,false),Trail(side,tail,true),Trail(middle,tail,false)};
-        marks=new float[3][];
-        for(int i=0;i<3;i++){
-            marks[i]=new float[paths[i].Length];
-            for(int j=1;j<paths[i].Length;j++)marks[i][j]=marks[i][j-1]+V.Distance(paths[i][j-1],paths[i][j]);
+    }
+    // Offset each track perpendicular to the painted road.
+    void Bend(){
+        mines[0]=Art(150,769);mines[1]=Art(806,1040);mines[2]=Art(230,1350);
+        towers[0].p=Art(343,871);towers[1].p=Art(670,721);
+        towers[2].p=Art(640,1160);towers[3].p=Art(196,1044);
+        lord=Art(507,834);
+        V[] line={Art(-48,1180),Art(170,1210),Art(260,1205),Art(351,1176),
+            Art(433,1120),Art(493,1052),Art(526,975),Art(532,892),Art(512,805),
+            Art(468,728),Art(400,662),Art(326,606)};
+        paths=new V[5][];
+        for(int lane=0;lane<5;lane++){
+            paths[lane]=new V[line.Length];
+            for(int j=0;j<line.Length;j++){
+                V dir=(line[Min(j+1,line.Length-1)]-line[Max(0,j-1)]).normalized;
+                paths[lane][j]=line[j]+new V(-dir.y,dir.x)*((lane-2)*.33f);
+            }
         }
     }
     static V[] Trail(float[] head,float[] tail,bool mirror){
@@ -104,11 +123,6 @@ public sealed class Siege {
         for(int j=1;j<p.Length;j++)if(d<=m[j]||j==p.Length-1)
             return V.Lerp(p[j-1],p[j],Clamp01((d-m[j-1])/Max(.001f,m[j]-m[j-1])));
         return p[p.Length-1];
-    }
-    // Fan out beyond the cave, then approach the narrow castle path.
-    public float Road(float z,int lane){
-        float width=Lerp(.35f,2.97f,Clamp01((z-1.15f)/3.8f))*Lerp(1,.35f,Clamp01((z-7)/2));
-        return (lane-2)*.5f*width;
     }
     public int Near(){
         int at=-1;float d=1.78f;
@@ -228,7 +242,7 @@ public sealed class Siege {
             e.dist=0;e.p=Along(e.lane,0)+new V(e.offset,0);
         }else{
             e.lane=k>=2?2:((serial*3+2)%5);serial++;e.offset=(float)random.NextDouble()*.28f-.14f;
-            e.p=new V(Road(9,e.lane)+e.offset,9);
+            e.dist=0;e.p=Along(e.lane,0)+new V(0,e.offset);
         }
         e.life=e.max=(36+wave*13+wave*wave*1.32f)*(k==3?6.5f:k==2?4:k==1?.69f:1)*(Health+wave*Growth)*(map==1?Tough:1);
         e.type=k;e.hit=e.slow=e.fire=e.burn=e.bite=e.attack=0;e.speed=(.88f+.035f*wave)*(k==1?1.65f:k>=2?.71f:1);
@@ -246,7 +260,8 @@ public sealed class Siege {
         Foe target=null;float best=999;
         foreach(var e in enemies){
             if(e.life<=0||V.Distance(e.p,t.p)>range)continue;
-            if(e.p.y<best){target=e;best=e.p.y;}
+            float remaining=Length(e.lane)-e.dist;
+            if(remaining<best){target=e;best=remaining;}
         }
         if(target==null)return;
         t.timer=(k==1?1.4f/(1+.3f*b):k==2?.76f/(1+.15f*b):.76f)/(1+.2f*perks[4]);
@@ -301,12 +316,10 @@ public sealed class Siege {
             float step=e.speed*dt*(e.slow>0?.45f:1);bool end;
             if(map==1){e.dist+=step;e.p=Along(e.lane,e.dist)+new V(e.offset,0);end=e.dist>=Length(e.lane);}
             else{
-                // Close on the castle and fan out round its front, then attack.
-                float stop=Gate.y+Wall+.25f+(e.offset+.14f)*1.4f+(e.type>=2?.3f:0);
-                float z=Max(stop,e.p.y-step);
-                float fan=(e.lane-2)*.5f*Clamp01((Gate.y+3.4f-z)/2.2f);
-                e.p=new V(Road(z,e.lane)+e.offset+fan,z);end=false;
-                if(z<=stop+.001f){
+                float stop=Length(e.lane)-Abs(e.offset)*2-(e.type>=2?.3f:0);
+                e.dist=Min(stop,e.dist+step);
+                e.p=Along(e.lane,e.dist)+new V(0,e.offset);end=false;
+                if(e.dist>=stop){
                     e.bite+=dt*Bite[e.type]*Ramp;int d=(int)e.bite;
                     if(d>0){gate-=d;e.bite-=d;hurt=.3f;}
                     e.attack+=dt;
@@ -332,4 +345,3 @@ public sealed class Siege {
         }
     }
 }
-
