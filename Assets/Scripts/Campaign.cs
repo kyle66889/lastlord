@@ -2,6 +2,9 @@ using UnityEngine;
 // The campaign: the stages on the world map, and the player's save (who the lord is, how far
 // they have got, the stars won on each stage). Pure data, no drawing; Meta.cs shows it.
 public static class Campaign {
+    public static readonly int[] Waves={3,4,4,5,5,6};
+    public static readonly int[] Caps={2,2,3,3,4,5};
+    public static readonly string[] Unlocks={"箭塔","火炮","冰塔","火焰塔","四级防御塔","五级防御塔"};
     public sealed class Stage {
         public string name, blurb;
         public int map;        // battlefield painting and routes (Siege map)
@@ -25,6 +28,7 @@ public static class Campaign {
 }
 
 public sealed class Profile {
+    public Armory hero=new Armory();
     public string name="";
     public int crest;          // family colour, index into Crests
     public int cleared;        // stages won so far; stage index cleared is the frontier
@@ -37,11 +41,14 @@ public sealed class Profile {
     public int TotalStars{get{int n=0;foreach(var s in stars)n+=s;return n;}}
     public static Profile Load(){
         var p=new Profile{name=PlayerPrefs.GetString("lord.name",""),crest=PlayerPrefs.GetInt("lord.crest"),cleared=PlayerPrefs.GetInt("lord.cleared")};
+        if(PlayerPrefs.HasKey("lord.hero"))p.hero=JsonUtility.FromJson<Armory>(PlayerPrefs.GetString("lord.hero"));
+        else p.hero.level=1+Mathf.Clamp(PlayerPrefs.GetInt("valor"),0,10);
         var saved=PlayerPrefs.GetString("lord.stars","").Split(',');
         for(int i=0;i<p.stars.Length&&i<saved.Length;i++)int.TryParse(saved[i],out p.stars[i]);
         return p;
     }
     public void Save(){
+        PlayerPrefs.SetString("lord.hero",JsonUtility.ToJson(hero));
         PlayerPrefs.SetString("lord.name",name);PlayerPrefs.SetInt("lord.crest",crest);
         PlayerPrefs.SetInt("lord.cleared",cleared);PlayerPrefs.SetString("lord.stars",string.Join(",",stars));
         PlayerPrefs.Save();
@@ -54,6 +61,7 @@ public sealed class Profile {
         Save();return opened;
     }
     public void Reset(){
+        hero=new Armory();PlayerPrefs.DeleteKey("lord.hero");
         name="";crest=0;cleared=0;stars=new int[Campaign.Stages.Length];
         PlayerPrefs.DeleteKey("lord.name");PlayerPrefs.DeleteKey("lord.crest");
         PlayerPrefs.DeleteKey("lord.cleared");PlayerPrefs.DeleteKey("lord.stars");PlayerPrefs.SetInt("valor",0);PlayerPrefs.Save();

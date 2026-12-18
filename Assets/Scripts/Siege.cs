@@ -50,13 +50,13 @@ public sealed class Siege {
     public float face=-1,draw=9,build,skill;
     public V aim;
     public Phase phase;
-    public int map,wave,kills,xp,goal=16,gate=500,left,rank;
+    public int map,wave,kills,xp,goal=16,gate=500,left;
     public float ore=80,wait=15,hurt,clock;
     public int[] options={0,1,2}, perks=new int[6];
     public bool Fusion => perks[0]>0 && perks[1]>0;
     public string[] skills={"寒冰","连射","锻钢","精炼","急速","筑城"};
     public string[] desc={"攻击减速敌人","射手与箭塔额外射击","全部伤害 +20%","金矿产量 +35%","攻击速度 +20%","修复 180，城门上限 +100"};
-    public int Hp => 500+perks[5]*100;
+    public int Hp => 500+stats.armor+perks[5]*100;
     public Action<V,V,int> shot;
     public Action<V,int> burst;
     float spawn, bow, blast;
@@ -68,8 +68,18 @@ public sealed class Siege {
     public static readonly string[] Names={"青松峡谷","赤枫双隘"};
     // Campaign difficulty: enemy health multiplier for later stages on the same battlefield.
     public float hard=1;
-    public Siege(int level,int growth=0,int seed=42){
-        map=level;rank=growth;random=new Random(seed);
+    public readonly int stage;
+    public bool Intro=>stage==0;
+    public int Waves=>Campaign.Waves[stage];
+    public int Cap=>Campaign.Caps[stage];
+    public int Kinds=>Min(4,stage+1);
+    public int Count(int w)=>Intro?(w<=1?6:w==2?10:13):(w<=1?10:14+w*3)+map*Extra;
+    readonly Armory.Stats stats;
+    public Siege(int level,Armory hero=null,int seed=42){
+        stage=level;map=Campaign.Stages[level].map;hard=Campaign.Stages[level].hard;
+        stats=(hero??new Armory()).Attributes();gate=Hp;
+        if(Intro){ore=40;wait=10;goal=10;}
+        random=new Random(seed);
         Gate=map==1?new V(0,-5.2f):Art(245,560);
         if(map==1)Maple();else Bend();
         marks=new float[paths.Length][];
@@ -134,24 +144,24 @@ public sealed class Siege {
         }
         return at;
     }
-    public bool CanBuy(int i)=>i==4?ore>=40&&gate<Hp:i>=0&&towers[i].level<5&&ore>=(towers[i].level==0?Cheapest:towers[i].Cost);
+    public bool CanBuy(int i)=>i==4?!Intro&&ore>=40&&gate<Hp:i>=0&&towers[i].level<Cap&&ore>=(towers[i].level==0?Cheapest:towers[i].Cost);
     public bool Empty(int i)=>i>=0&&i<4&&towers[i].level==0;
     // Builds a tower of the chosen kind on the empty site the hero is standing on.
     public bool Build(int kind){
-        int i=Near();if(!Empty(i)||ore<Price[kind])return false;
+        int i=Near();if(kind<0||kind>=Kinds||!Empty(i)||ore<Price[kind])return false;
         ore-=Price[kind];towers[i].kind=kind;towers[i].level=1;towers[i].a=towers[i].b=0;
         burst?.Invoke(towers[i].p,3);return true;
     }
     // Repairs the castle while the hero stands at its repair ring.
     public bool Buy(){
-        if(Near()!=4||ore<40||gate>=Hp)return false;
+        if(Intro||Near()!=4||ore<40||gate>=Hp)return false;
         ore-=40;gate=Min(Hp,gate+130);
         burst?.Invoke(lord,3);return true;
     }
     // Upgrades the built tower the hero stands beside one level in the chosen direction (0 or 1).
     public bool Upgrade(int path){
         int i=Near();if(i<0||i>3)return false;
-        var t=towers[i];if(t.level==0||t.level==5||ore<t.Cost)return false;
+        var t=towers[i];if(t.level==0||t.level>=Cap||path<0||path>(Intro?0:1)||ore<t.Cost)return false;
         ore-=t.Cost;t.level++;if(path==0)t.a++;else t.b++;
         burst?.Invoke(t.p,3);return true;
     }
@@ -172,18 +182,25 @@ public sealed class Siege {
             shot?.Invoke(lord,e.p,6);burst?.Invoke(e.p,2);
         }
     }
+    public float pull;
     void Shoot(){
-        bow-=dt;draw+=dt;if(bow>0)return;
+        bow-=dt;draw+=dt;
+        float interval=Hero.Rate/(stats.haste*(1+.2f*perks[4]));
+        float windup=Min(.23f,interval*.62f);
+        if(bow>windup)return;
         Foe target=null;float best=Range;
         foreach(var e in enemies){
             float d=V.Distance(e.p,lord);
             if(e.life>0&&d<best){target=e;best=d;}
         }
-        if(target==null)return;
-        bow=Hero.Rate/(1+.2f*perks[4]);draw=0;aim=target.p-lord;
+        if(target==null){pull=0;return;}
+        aim=target.p-lord;
+        pull=Min(1,pull+dt/windup);
+        if(bow>0||pull<.999f)return;
+        bow=interval;draw=0;pull=0;
         if(Abs(aim.x)>.05f)face=Sign(aim.x);
-        float dmg=Hero.Power*(1+.2f*perks[2])*(1+.05f*rank);
-        int more=perks[1];
+        float dmg=stats.attack*(1+.2f*perks[2])*(random.NextDouble()<stats.crit?1.75f:1);
+        int more=perks[1]+stats.extra;
         foreach(var e in enemies){
             if(e.life<=0||V.Distance(e.p,lord)>Range)continue;
             if(e!=target){if(more<1)continue;more--;}
@@ -200,7 +217,7 @@ public sealed class Siege {
     void Mine(){
         for(int i=0;i<3;i++){
             raided[i]=false;
-            foreach(var e in enemies)if(e.type==1&&V.Distance(e.p,mines[i])<1.9f){raided[i]=true;break;}
+            if(!Intro)foreach(var e in enemies)if(e.type==1&&V.Distance(e.p,mines[i])<1.9f){raided[i]=true;break;}
             if(raided[i])continue;
             pop[i]-=dt*rates[i]*(1+perks[3]*.35f)/Chunk;
             if(pop[i]>0)continue;
@@ -230,8 +247,8 @@ public sealed class Siege {
             l.p=Bound(l.p+l.v*dt);l.v*=1-Min(1,dt*(l.h>0?.4f:2.6f));
             l.spin+=l.v.magnitude*dt*260;
             float d=V.Distance(l.p,lord);
-            if(l.age>.45f&&d<Reach){
-                l.p=V.MoveTowards(l.p,lord,dt*(4+9*(1-d/Reach)));l.h=Max(l.h,.25f);
+            if(l.age>.45f&&d<stats.reach){
+                l.p=V.MoveTowards(l.p,lord,dt*(4+9*(1-d/stats.reach)));l.h=Max(l.h,.25f);
                 if(d<.3f){ore+=l.value;picked+=l.value;loot.RemoveAt(i);}
             }
         }
@@ -240,7 +257,7 @@ public sealed class Siege {
     public static class Hero{public static float Rate=.5f,Power=24;}
     void Spawn(){
         var e=pool.Count>0?pool.Pop():new Foe();
-        int k=left==1&&wave==10?3:left==1&&wave==5?2:wave>=2&&serial%4==1?1:0;
+        int k=left==1&&wave==Waves?3:left==1&&wave==5?2:wave>=2&&serial%4==1?1:0;
         if(map==1){
             e.lane=k>=2?2:serial%2;serial++;e.offset=(float)random.NextDouble()*.36f-.18f;
             e.dist=0;e.p=Along(e.lane,0)+new V(e.offset,0);
@@ -248,9 +265,9 @@ public sealed class Siege {
             e.lane=k>=2?2:((serial*3+2)%5);serial++;e.offset=(float)random.NextDouble()*.28f-.14f;
             e.dist=0;e.p=Along(e.lane,0)+new V(0,e.offset);
         }
-        e.life=e.max=(36+wave*13+wave*wave*1.32f)*(k==3?6.5f:k==2?4:k==1?.69f:1)*(Health+wave*Growth)*(map==1?Tough:1)*hard;
+        e.life=e.max=Intro?(k==3?1320:k==1?42:36+wave*12):(36+wave*13+wave*wave*1.32f)*(k==3?6.5f:k==2?4:k==1?.69f:1)*(Health+wave*Growth)*(map==1?Tough:1)*hard;
         e.type=k;e.hit=e.slow=e.fire=e.burn=e.bite=e.attack=0;e.speed=(.88f+.035f*wave)*(k==1?1.65f:k>=2?.71f:1);
-        enemies.Add(e);left--;spawn=serial%5==0?1.43f:.19f;
+        enemies.Add(e);left--;spawn=Intro?.72f:serial%5==0?1.43f:.19f;
     }
     // One tower volley. Base strength grows with level; each upgrade direction adds its own trait:
     // arrow  a: one more target per point       b: +35% damage and longer range
@@ -292,7 +309,7 @@ public sealed class Siege {
         if(phase!=Phase.Ready&&phase!=Phase.Fight)return;
         dt=seconds;clock+=dt;hurt-=dt;blast-=dt;skill=Max(0,skill-dt);
         move=V.ClampMagnitude(move,1);
-        lord=Bound(lord+move*dt*3.8f);
+        lord=Bound(lord+move*dt*stats.speed);
         V off=lord-Gate;if(off.magnitude<Wall)lord=Gate+(off.sqrMagnitude<1e-4f?V.down:off.normalized)*Wall;
         if(Abs(move.x)>.15f&&draw>.4f)face=Sign(move.x);
         // Stand still on the castle's repair ring to repair it; towers are built and upgraded
@@ -305,7 +322,7 @@ public sealed class Siege {
         Mine();
         if(phase==Phase.Ready){
             wait-=dt;
-            if(wait<=0){wave++;left=(wave==1?10:14+wave*3)+map*Extra;phase=Phase.Fight;spawn=0;}
+            if(wait<=0){wave++;left=Count(wave);phase=Phase.Fight;spawn=0;}
         }
         if(left>0&&(spawn-=dt)<=0)Spawn();
         Shoot();
@@ -337,13 +354,13 @@ public sealed class Siege {
         }
         if(gate<=0){gate=0;phase=Phase.Lost;return;}
         if(phase==Phase.Fight&&left==0&&enemies.Count==0){
-            if(wave==10){phase=Phase.Won;return;}
+            if(wave==Waves){phase=Phase.Won;return;}
             phase=Phase.Ready;wait=6;
         }
         if(xp>=goal&&phase==Phase.Fight){
-            xp-=goal;goal+=4;phase=Phase.Choice;
+            xp-=goal;goal=Intro?20:goal+4;phase=Phase.Choice;
             for(int i=0;i<3;i++){
-                int j;do{j=random.Next(6);}while(Array.IndexOf(options,j,0,i)>=0);
+                int j;do{j=random.Next(Intro?3:6);}while(Array.IndexOf(options,j,0,i)>=0);
                 options[i]=j;
             }
         }

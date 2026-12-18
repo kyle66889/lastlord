@@ -89,9 +89,13 @@ public partial class Frontier {
         // Level tag under every built tower.
         foreach(var t in game.towers)if(t.level>0){
             V f=Pixel(t.p)+V.up*6;
-            Chip(f.x-34,f.y,68,26,.7f);Text("Lv."+t.level,f.x-34,f.y-1,68,28,17,t.level==5?Gold:White);
+            Chip(f.x-34,f.y,68,26,.7f);Text("Lv."+t.level,f.x-34,f.y-1,68,28,17,t.level==game.Cap?Gold:White);
         }
         int near=game.Near();
+        if(game.Intro&&game.wave<=1&&!Menu&&game.ore>=40&&System.Array.TrueForAll(game.towers,t=>t.level==0)){
+            var a=PlotAt(0);
+            Text("▼",a.x-40,a.y-98+8*Sin(game.clock*5),80,62,43,Gold);
+        }
         for(int i=0;i<=4;i++)Marker(i,near);
         // Castle health over the castle itself.
         V top=CastleTop;
@@ -104,20 +108,24 @@ public partial class Frontier {
             RectAt(origin.x-30+motion.x*60,origin.y-30-motion.y*60,60,60,White,.6f,30);
         }
     }
+    // Labels for the standing build choices (Frontier.Choices draws the pedestals and towers):
+    // a caption over the arc, and under each pedestal the tower's name, trait and price.
     void BuildMenu(){
-        var first=BuildCard(0);
-        Chip(240,first.y-50,240,40,.8f);Text("选择要建造的塔",240,first.y-51,240,42,21,Gold);
-        for(int k=0;k<4;k++){
-            var r=BuildCard(k);bool can=game.ore>=Siege.Price[k];
-            Panel(r.x,r.y,r.width,r.height,can?0x1D3A66:0x2A3140,can?Gold:0x6C7A90,16);
-            Rect cell=cells[building[k]];float h=96,w=h*cell.width/cell.height;
-            GUI.DrawTextureWithTexCoords(new Rect(r.center.x-w/2,r.y+8,w,h),atlas,UV(cell,1254,1254));
-            Text(posts[k],r.x,r.y+98,r.width,30,22,can?White:Dim);
-            Text(perks[k],r.x,r.y+124,r.width,22,15,Dim);
-            Coin(new Rect(r.x+36,r.y+146,26,26));
-            Text(Siege.Price[k].ToString(),r.x+64,r.y+144,70,30,21,can?Gold:0xFF9A8A,TextAnchor.MiddleLeft);
-            if(!can)RectAt(r.x+5,r.y+5,r.width-10,r.height-10,Deep,.35f,12);
+        float high=9999;for(int k=0;k<game.Kinds;k++)high=Min(high,ChoiceSpot(k).y-ChoiceHeight-70);
+        float a=Clamp01(ChoicePop(0));
+        var old=GUI.color;GUI.color=new Color(1,1,1,a);
+        Chip(240,high,240,40,.8f);Text(game.Intro?"点击建造箭塔":"选择要建造的塔",240,high-1,240,42,21,Gold);
+        for(int k=0;k<game.Kinds;k++){
+            float pop=Clamp01(ChoicePop(k));if(pop<=.01f)continue;
+            GUI.color=new Color(1,1,1,pop);
+            V s=ChoiceSpot(k);bool can=game.ore>=Siege.Price[k];
+            float y=s.y+14*zoom;
+            Chip(s.x-76,y,152,38,.8f);
+            Text(posts[k],s.x-68,y,76,38,20,can?White:Dim,TextAnchor.MiddleLeft);
+            Coin(new Rect(s.x+4,y+8,22,22));
+            Text(Siege.Price[k].ToString(),s.x+28,y,50,38,20,can?Gold:0xFF9A8A,TextAnchor.MiddleLeft);
         }
+        GUI.color=old;
     }
     // Upgrade popup over the tower the hero stands beside: two directions to choose from, each
     // showing how many points it already has.
@@ -129,11 +137,11 @@ public partial class Frontier {
         Text(posts[t.kind]+"  Lv."+t.level+" → "+(t.level+1),r.x+22,r.y+8,280,40,23,White,TextAnchor.MiddleLeft);
         Coin(new Rect(r.xMax-128,r.y+14,30,30));
         Text(t.Cost.ToString(),r.xMax-94,r.y+8,80,40,24,can?Gold:0xFF9A8A,TextAnchor.MiddleLeft);
-        for(int j=0;j<2;j++){
+        for(int j=0;j<(game.Intro?1:2);j++){
             var c=UpgradeCard(j);int points=j==0?t.a:t.b;
             Panel(c.x,c.y,c.width,c.height,can?(j==0?0x1D3A66:0x5A2A3A):0x2A3140,can?0xFFE08A:0x6C7A90,14);
             Text(paths[t.kind*2+j],c.x,c.y+10,c.width,36,25,can?Gold:Dim);
-            string dots="";for(int n=0;n<4;n++)dots+=n<points?"●":"○";
+            string dots="";for(int n=0;n<game.Cap-1;n++)dots+=n<points?"●":"○";
             Text(dots,c.x,c.y+48,c.width,28,20,can?0xFFE08A:Dim);
             Text(pathInfo[t.kind*2+j],c.x,c.y+80,c.width,28,16,can?White:Dim);
             Chip(c.x+30,c.yMax-44,c.width-60,32,.6f);
@@ -147,14 +155,19 @@ public partial class Frontier {
         Text("×"+speed,SpeedButton.x,SpeedButton.y,SpeedButton.width,SpeedButton.height,26,speed>1?Gold:White);
         // Wave and gate in the middle.
         Chip(250,top,220,60);
-        Text("第 "+Max(1,game.wave)+" / 10 波",250,top-2,220,40,24);
-        int total=game.wave<=1?10:14+game.wave*3;
+        Text("第 "+Max(1,game.wave)+" / "+game.Waves+" 波",250,top-2,220,40,24);
+        int total=game.Count(game.wave);
         float progress=game.phase==Siege.Phase.Ready?1:1-(game.left+game.enemies.Count)/(float)total;
         Bar(276,top+40,168,10,progress,Gold);
         var castle=CastleTop;
         if(castle.y<top+100||castle.y>bottom-60||castle.x<0||castle.x>720){
             Icon(new Rect(262,top+68,26,27),shieldUV);
             Bar(294,top+74,150,14,(float)game.gate/game.Hp,game.hurt>0?0xF15939:Green);
+        }
+        foreach(var enemy in game.enemies)if(enemy.type==3){
+            Chip(170,top+105,380,66,.85f);
+            Text(game.Intro?"赤甲队长":"敌军首领",170,top+106,380,34,22,Gold);
+            Bar(198,top+143,324,16,enemy.life/enemy.max,0xEF4538);
         }
         // Gold, the one big number.
         Chip(540,top,166,60,.6f);
@@ -166,7 +179,7 @@ public partial class Frontier {
             Text("第 "+(game.wave+1)+" 波  "+CeilToInt(game.wait)+"s  ▶",r.x,r.y,r.width,r.height,23);
         }
         if(notice>0){
-            float a=Clamp01(notice*3),y=top+(game.phase==Siege.Phase.Ready?172:112);
+            float a=Clamp01(notice*3),y=top+(game.phase==Siege.Phase.Ready||game.wave==game.Waves?172:112);
             label.fontSize=21;float w=Min(680,label.CalcSize(new GUIContent(message)).x+48);
             RectAt(360-w/2,y,w,44,Deep,.72f*a,22);
             var old=GUI.color;GUI.color=new Color(1,1,1,a);Text(message,360-w/2,y,w,44,21);GUI.color=old;
@@ -176,7 +189,7 @@ public partial class Frontier {
         V c=SkillButton;float r=SkillRadius;float cd=game.skill;bool ready=cd<=0;
         RectAt(c.x-r-6,c.y-r-2,2*r+12,2*r+12,Deep,.5f,r+6);
         RectAt(c.x-r-5,c.y-r-5,2*r+10,2*r+10,ready?0xFFE08A:Trim,1,r+5);
-        GUI.DrawTextureWithTexCoords(new Rect(c.x-r,c.y-r,2*r,2*r),atlas,UV(cells[15],1254,1254));
+        GUI.DrawTextureWithTexCoords(new Rect(c.x-r,c.y-r,2*r,2*r),ui,UV(archerUV,512,256));
         if(!ready){
             RectAt(c.x-r,c.y-r,2*r,2*r,0x000000,.55f,r);
             Text(CeilToInt(cd).ToString(),c.x-r,c.y-r,2*r,2*r,40);
@@ -189,7 +202,7 @@ public partial class Frontier {
         }else{
             float glow=.25f+.2f*Sin(Time.unscaledTime*4);
             RectAt(c.x-r-12,c.y-r-12,2*r+24,2*r+24,Gold,glow*.5f,r+12);
-            GUI.DrawTextureWithTexCoords(new Rect(c.x-r,c.y-r,2*r,2*r),atlas,UV(cells[15],1254,1254));
+            GUI.DrawTextureWithTexCoords(new Rect(c.x-r,c.y-r,2*r,2*r),ui,UV(archerUV,512,256));
         }
         Chip(c.x-42,c.y+r-6,84,30,.8f);
         Text("齐射",c.x-42,c.y+r-7,84,32,19,ready?Gold:Dim);
@@ -201,7 +214,7 @@ public partial class Frontier {
         if(game.phase==Siege.Phase.Choice){
             Panel(46,Mid-287,628,610);
             Text("选择战技",46,Mid-271,628,81,43,Gold);
-            Text("寒冰 + 连射  =  冰爆箭雨",46,Mid-195,628,48,23,Dim);
+            Text(game.Intro?"选择一项，本关持续生效":"寒冰 + 连射  =  冰爆箭雨",46,Mid-195,628,48,23,Dim);
             for(int i=0;i<3;i++){
                 int k=game.options[i];float y=Mid-128+i*135;
                 Panel(72,y,576,118,perkColor[i],Gold);
@@ -211,17 +224,13 @@ public partial class Frontier {
             return;
         }
         bool pause=mode==ScreenMode.Pause,win=game.phase==Siege.Phase.Won;
+        if(win){RewardGUI();return;}
         Panel(80,Mid-254,560,pause?600:520);
-        string where=Campaign.Stages[stage].name;
-        if(win){
-            string got="";for(int n=0;n<3;n++)got+=n<earned?"★":"☆";
-            Text(got,80,Mid-330,560,84,64,Gold);
-        }
-        Text(pause?"暂停守城":win?where+"守住了！":"城门失守",80,Mid-236,560,84,46,Gold);
+        Text(pause?"暂停守城":"城门失守",80,Mid-236,560,84,46,Gold);
         Text("第 "+(stage+1)+" 关  ·  第 "+game.wave+" 波  ·  击杀 "+game.kills,80,Mid-150,560,49,25);
-        Text(pause?"走到塔位或塔旁可建造升级，站在城池旁上修城":win?"英雄等级 "+(rank+1)+"   ·   永久伤害 +"+(5*rank)+"%":"开局先建箭塔，再去远处的金矿",80,Mid-102,560,48,22,Dim);
-        Button(pause?"继续守城":win?"继续征程":"重试本关",127,Mid-24,466,84,true);
-        Button(pause?"重新开始":win?"再战一局":"返回地图",127,Mid+74,466,78);
+        Text(pause?"移动到塔位建造，靠近防御塔升级":"开局先建箭塔，再去远处的金矿",80,Mid-102,560,48,22,Dim);
+        Button(pause?"继续守城":"重试本关",127,Mid-24,466,84,true);
+        Button(pause?"重新开始":"返回地图",127,Mid+74,466,78);
         if(pause){
             Button("返回地图",127,Mid+166,466,78);
             Text(sound?"音效   开":"音效   关",210,Mid+254,300,68,23,Dim);

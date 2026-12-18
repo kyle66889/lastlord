@@ -178,9 +178,48 @@ public partial class Frontier:MonoBehaviour {
         Sprite(quad,shade,s+new V(w*.04f,-h*.06f),w*.78f,h*.17f,d+.04f,0,tint);
     }
     readonly int[] building={8,9,10,11};
+    // ---- Build choices -----------------------------------------------------------------------
+    // While the lord stands on an empty site the four towers stand round it in an arc, each on a
+    // slowly turning stone pedestal, popping up one after another; tapping one builds it.
+    float menuAge;
+    static float Overshoot(float t){t=Clamp01(t)-1;return 1+2.70158f*t*t*t+1.70158f*t*t;}
+    float ChoicePop(int k)=>Overshoot((menuAge-k*.07f)/.32f);
+    // Screen spot of choice k's pedestal: an arc round the lord, the outer two beside her and the
+    // inner two over her head, kept inside the screen as a group.
+    V ChoiceSpot(int k){
+        int site=game.Near();V c=Pixel(game.towers[Max(0,site)].p);
+        if(game.Kinds<4)return new V(Clamp(c.x,90+80*(game.Kinds-1),630-80*(game.Kinds-1))+(k-(game.Kinds-1)*.5f)*160,Max(top+ChoiceHeight+190,c.y-115*zoom));
+        float spread=95*zoom,shift=0;
+        float left=c.x-1.5f*spread,right=c.x+1.5f*spread;
+        if(left<80)shift=80-left;else if(right>640)shift=640-right;
+        return new V(c.x+(k-1.5f)*spread+shift,c.y-(k==1||k==2?160:40)*zoom);
+    }
+    float ChoiceHeight=>100*zoom;
+    Rect ChoiceRect(int k){V s=ChoiceSpot(k);float h=ChoiceHeight;return new Rect(s.x-72,s.y-h-24,144,h+70);}
+    void Choices(){
+        if(!Menu){menuAge=0;return;}
+        menuAge+=Min(Time.unscaledDeltaTime,.08f);
+        float t=Time.unscaledTime;
+        for(int k=0;k<game.Kinds;k++){
+            float pop=ChoicePop(k);if(pop<=.01f)continue;
+            V s=ChoiceSpot(k);float d=Depth(s.y)-.6f;bool can=game.ore>=Siege.Price[k];
+            float size=.95f*zoom*pop;
+            // Contact shadow, then the pedestal as real geometry, turning slowly.
+            tint.SetColor("_Tint",new Color(.06f,.04f,.02f,.45f*Clamp01(pop)));
+            Sprite(quad,shade,s+new V(8,4)*zoom,96*zoom*pop,34*zoom*pop,d+.1f,0,tint);
+            Graphics.DrawMesh(pedestal,Matrix4x4.TRS(GroundAt(s)-cam.transform.forward*.6f,Quaternion.Euler(0,t*40+k*90,0),Vector3.one*size),solid,0,cam);
+            // The tower stands on the drum and breathes; towers the gold cannot pay for are dimmed.
+            Rect cell=cells[building[k]];
+            float breathe=1+.03f*Sin(t*2.4f+k);
+            float h=ChoiceHeight*pop*breathe,w=h*cell.width/cell.height;
+            float lift=.2f*size*42.43f;
+            tint.SetColor("_Tint",can?Color.white:new Color(.55f,.55f,.62f,1));
+            Sprite(tiles[building[k]],ink,s-V.up*(lift+h*.485f-h*.03f),w,h,d-.05f,0,tint);
+        }
+    }
     // Build plots: every site the gold can pay for, plus the one the hero stands on (4 is the gate).
     bool Plot(int i,int near){
-        bool done=i==4?game.gate>=game.Hp:game.towers[i].level==5;
+        bool done=i==4?game.Intro||game.gate>=game.Hp:game.towers[i].level>=game.Cap;
         return !done&&(game.CanBuy(i)||near==i);
     }
     // The castle repair plot sits beside the castle, out of the way of the attackers in front.
@@ -211,7 +250,7 @@ public partial class Frontier:MonoBehaviour {
         // The hero (6) and the arrow tower (0) loose real arrows.
         if(!burst&&(k==6||k==0)){
             float d=V.Distance(a,b);
-            arrows[shots++%arrows.Length]=new Arrow{a=a,b=b,time=.12f+d*.05f,lift=k==6?.8f:2.05f};
+            arrows[shots++%arrows.Length]=new Arrow{a=a,b=b,time=.12f+d*.05f,lift=k==6?1.56f:2.05f};
             return;
         }
         effects[fx++%effects.Length]=new Fx{a=a,b=b,k=k,life=.31f,burst=burst};
@@ -270,6 +309,7 @@ public partial class Frontier:MonoBehaviour {
             Unit(building[t.kind],t.p,tall,-tall*.03f,0,null,false,false);
         }
         Plots(near);
+        Choices();
         foreach(var e in game.enemies){
             float size=EnemySize(e);
             float a=time*(e.type==1?14:9)+e.offset*60;

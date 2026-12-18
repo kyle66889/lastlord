@@ -140,11 +140,10 @@ public partial class Frontier {
         }
         int at=chosen>=0?chosen:front;
         V lordSpot=OnMap(Campaign.Stages[at].spot)+new V(70,14);
-        float hop=Abs(Sin(t*3.2f))*4;
+
         tint.SetColor("_Tint",Hue(Profile.Crests[profile.crest]));
         Sprite(quad,ring,lordSpot,66,24,Depth(lordSpot.y)+.05f,0,tint);
-        float lh=84,lw=lh*cells[1].width/cells[1].height;
-        Sprite(tiles[1],ink,lordSpot-V.up*(lh*.485f+hop),lw,lh,Depth(lordSpot.y)-.02f);
+        DrawHuntress(Face(lordSpot,Depth(lordSpot.y)-1),.93f,148,0,0,0,0,t,0,0);
         // Cloud over the unexplored country: a solid sheet beyond the line and a band of puffs on it.
         float line=FogLine(fogAt)-mapY;
         if(line>-120){
@@ -170,7 +169,7 @@ public partial class Frontier {
         mapGoal=Focus(profile.Frontier);
     }
     void StartLevel(int i){
-        stage=i;StartMap(Campaign.Stages[i].map);game.hard=Campaign.Stages[i].hard;
+        stage=i;StartMap(i);
     }
     static readonly string[] surnames={"林","赵","陈","萧","沈","顾","苏","陆","秦","温","韩","叶"};
     static readonly string[] given={"云飞","长风","子墨","天佑","青岚","铁衣","承志","明远","惊鸿","星河","北辰","守义"};
@@ -189,6 +188,7 @@ public partial class Frontier {
         WorldScene(dt);
     }
     void MetaBack(){
+        if(armoryOpen){armoryOpen=false;return;}
         if(mode==ScreenMode.Login)Application.Quit();
         else if(mode==ScreenMode.Create)mode=ScreenMode.Login;
         else if(chosen>=0)chosen=-1;
@@ -214,7 +214,7 @@ public partial class Frontier {
         if(down&&metaFinger==-99){metaFinger=id;metaStart=p;metaScroll=mapGoal;metaDrag=false;}
         if(id!=metaFinger)return;
         if((p-metaStart).magnitude>14)metaDrag=true;
-        if(metaDrag&&mode==ScreenMode.Map){mapGoal=ClampMap(metaScroll-(p.y-metaStart.y));mapY=mapGoal;}
+        if(metaDrag&&!armoryOpen&&mode==ScreenMode.Map){mapGoal=ClampMap(metaScroll-(p.y-metaStart.y));mapY=mapGoal;}
         if(!up)return;
         metaFinger=-99;
         if(!metaDrag)MetaTap(p);
@@ -225,7 +225,7 @@ public partial class Frontier {
                 Play(0);
                 if(profile.Exists)GoMap();else{mode=ScreenMode.Create;draft=RandomName();crestPick=0;}
             }else if(profile.Exists&&NewLordLink.Contains(p)){
-                if(resetArm>0){profile.Reset();rank=0;fogAt=0;mode=ScreenMode.Create;draft=RandomName();crestPick=0;Play(3);}
+                if(resetArm>0){profile.Reset();fogAt=0;mode=ScreenMode.Create;draft=RandomName();crestPick=0;Play(3);}
                 else{resetArm=3;Play(0);}
             }else if(SoundLink.Contains(p)){sound=!sound;PlayerPrefs.SetInt("sound",sound?1:0);PlayerPrefs.Save();Play(0);}
             return;
@@ -245,6 +245,8 @@ public partial class Frontier {
             }
             return;
         }
+        if(armoryOpen){ArmoryTap(p);return;}
+        if(BagButton.Contains(p)){OpenBag();return;}
         // World map.
         if(chosen>=0&&FightButton.Contains(p)){Play(0);StartLevel(chosen);return;}
         if(ProfileChip.Contains(p)){mode=ScreenMode.Login;Play(0);return;}
@@ -258,6 +260,7 @@ public partial class Frontier {
 
     // ---- GUI -----------------------------------------------------------------------------------
     void MetaGUI(){
+        if(armoryOpen){ArmoryGUI();return;}
         if(mode==ScreenMode.Map)MapGUI();
         else if(mode==ScreenMode.Login)LoginGUI();
         else CreateGUI();
@@ -271,7 +274,7 @@ public partial class Frontier {
     void Portrait(float cx,float cy,float size,int ring){
         RectAt(cx-size/2-5,cy-size/2-5,size+10,size+10,ring,1,size/2+5);
         RectAt(cx-size/2,cy-size/2,size,size,Deep,1,size/2);
-        GUI.DrawTextureWithTexCoords(new Rect(cx-size/2,cy-size/2,size,size),atlas,UV(cells[15],1254,1254));
+        GUI.DrawTextureWithTexCoords(new Rect(cx-size/2,cy-size/2,size,size),ui,UV(archerUV,512,256));
     }
     void LoginGUI(){
         RectAt(0,0,720,H,Deep,.5f);
@@ -336,9 +339,10 @@ public partial class Frontier {
         var pc=ProfileChip;Chip(pc.x,pc.y,pc.width,pc.height,.6f);
         Portrait(pc.x+40,pc.y+40,62,Profile.Crests[profile.crest]);
         Text(profile.name,pc.x+84,pc.y+6,240,40,26,White,TextAnchor.MiddleLeft);
-        Text("英雄 Lv."+(rank+1)+"  ·  第 "+(front+1)+" 关",pc.x+84,pc.y+42,240,32,18,Dim,TextAnchor.MiddleLeft);
+        Text("英雄 Lv."+profile.hero.level+"  ·  第 "+(front+1)+" 关",pc.x+84,pc.y+42,240,32,18,Dim,TextAnchor.MiddleLeft);
         Chip(530,top,176,60,.6f);
         Text("★ "+profile.TotalStars+" / "+3*Campaign.Stages.Length,530,top,176,60,26,Gold);
+        Button("装备",BagButton.x,BagButton.y,144,64);
         if(chosen<0){
             Chip(200,bottom-100,320,50,.6f);Text("点击关卡查看详情",200,bottom-101,320,52,21);
             return;
@@ -348,7 +352,7 @@ public partial class Frontier {
         Text("第 "+(chosen+1)+" 关",p.x+30,p.y+18,200,36,21,Dim,TextAnchor.MiddleLeft);
         Text(st.name,p.x+30,p.y+50,420,60,40,Gold,TextAnchor.MiddleLeft);
         Text(st.blurb,p.x+30,p.y+114,612,40,22,White,TextAnchor.MiddleLeft);
-        Text("十波守城  ·  第五波精英  ·  第十波首领",p.x+30,p.y+156,612,36,18,Dim,TextAnchor.MiddleLeft);
+        Text(Campaign.Waves[chosen]+" 波守城  ·  "+Campaign.Unlocks[chosen]+"  ·  建筑最高 Lv."+Campaign.Caps[chosen],p.x+30,p.y+156,612,36,18,Dim,TextAnchor.MiddleLeft);
         int level=Clamp(RoundToInt((st.hard-1)*3)+1,1,5);string pips="";for(int n=0;n<5;n++)pips+=n<level?"●":"○";
         Text("难度  "+pips,p.x+30,p.y+202,300,36,20,0xFFB08A,TextAnchor.MiddleLeft);
         int best=profile.stars[chosen];string got="";for(int n=0;n<3;n++)got+=n<best?"★":"☆";

@@ -8,7 +8,7 @@ public partial class Frontier {
     ScreenMode mode;
     float H,scale,top,bottom,speed=1,notice,chime;
     readonly System.Collections.Generic.HashSet<int> held=new System.Collections.Generic.HashSet<int>();
-    int stick=-99,rank,tip;
+    int stick=-99,tip;
     V origin,motion;
     bool settled,stickMoved,sound=true;
     Font font;
@@ -17,8 +17,8 @@ public partial class Frontier {
     string message;
     readonly string[] posts={"箭塔","火炮","冰塔","火焰塔"};
     readonly string[] tips={
-        "拖动屏幕移动领主，领主会自动射击射程内最近的敌人",
-        "金矿会定时弹出金币，走过去就能捡起来背在身上",
+        "拖动屏幕移动弓箭手，她会自动射击射程内最近的敌人",
+        "金矿会定时弹出金币，靠近就能自动拾取",
         "背着金币走到塔位上，就能选择要建的塔",
         "走到建好的塔旁边，可以选择升级方向",
         "击败敌人会掉落金币，敌人扎堆时点右下角放齐射"
@@ -31,7 +31,7 @@ public partial class Frontier {
         Application.targetFrameRate=60;Screen.sleepTimeout=SleepTimeout.NeverSleep;
         LoadArt();Layout();Frame();
         font=Resources.Load<Font>("Noto");
-        rank=PlayerPrefs.GetInt("valor");
+        profile=Profile.Load();
         sound=PlayerPrefs.GetInt("sound",1)>0;
         speaker=gameObject.AddComponent<AudioSource>();
         for(int i=0;i<5;i++){
@@ -45,15 +45,15 @@ public partial class Frontier {
             clips[i]=AudioClip.Create("tone",n,1,22050,false);clips[i].SetData(wave,0);
         }
         StartMap(0);
-        profile=Profile.Load();fogAt=profile.Frontier;mapY=mapGoal=Focus(profile.Frontier);
+        fogAt=profile.Frontier;mapY=mapGoal=Focus(profile.Frontier);
         mode=ScreenMode.Login;
     }
     void Play(int i){if(sound)speaker.PlayOneShot(clips[i]);}
     void StartMap(int stage){
-        game=new Siege(stage,rank,Random.Range(0,1000000));
+        game=new Siege(stage,profile.hero,Random.Range(0,1000000));
         game.shot=(a,b,k)=>Effect(a,b,k);
         game.burst=(p,k)=>Effect(p,p,k,true);
-        ResetTouch();yaw=145;stride=0;fx=0;System.Array.Clear(effects,0,effects.Length);System.Array.Clear(arrows,0,arrows.Length);
+        ResetTouch();yaw=145;stride=pace=lean=aimTurn=0;lastFoot=game.lord;fx=0;System.Array.Clear(effects,0,effects.Length);System.Array.Clear(arrows,0,arrows.Length);
         mode=ScreenMode.Play;settled=false;speed=1;tip=0;notice=0;
         Follow(0,true);
     }
@@ -102,16 +102,16 @@ public partial class Frontier {
             if(game.gate>old){Play(2);Say("城门已修复");}
             else if(game.gate<old)Play(3);
             if(wave!=game.wave){
-                Play(1);Say(game.wave==10?"最后一波  ·  首领来袭":game.wave==5?"第五波  ·  精英来袭":game.wave==2?"快兵会抢占金矿，先射倒它们":"第 "+game.wave+" 波来袭");
+                Play(1);Say(game.wave==game.Waves?"最后一波  ·  首领来袭":game.wave==5?"第五波  ·  精英来袭":game.wave==2&&game.Intro?"收集金币，将箭塔升到 2 级":game.wave==2?"快兵会抢占金矿，先射倒它们":"第 "+game.wave+" 波来袭");
             }
-            if(notice<=0&&tip<tips.Length&&game.wave<=1)Say(tips[tip++],4);
+            if(notice<=0&&!Menu&&UpgradeTarget<0&&tip<tips.Length&&game.wave<=1)Say((game.Intro?introTips:tips)[tip++],4);
             if(!Active){
                 ResetTouch();
                 if(game.phase==Siege.Phase.Choice)Play(2);
                 if(Finished&&!settled){
                     settled=true;bool won=game.phase==Siege.Phase.Won;
                     if(won){
-                        rank=Min(10,rank+1);PlayerPrefs.SetInt("valor",rank);
+                        Reward();
                         earned=Campaign.Stars(game.gate,game.Hp);
                         // A first win opens the next stage; the map rolls its cloud back on return.
                         if(profile.Win(stage,earned)&&profile.cleared<Campaign.Stages.Length)
@@ -140,8 +140,6 @@ public partial class Frontier {
     V CastleTop=>Pixel(game.Gate,3.65f);
     // Build menu: shown while the hero stands on an empty site.
     bool Menu=>Active&&game.Empty(game.Near());
-    Rect BuildCard(int k)=>new Rect(22+k*170,bottom-392,158,178);
-    readonly string[] perks={"射速快 · 单体","高伤 · 范围","减速敌人","灼烧 · 小范围"};
     void Choose(int kind){
         if(game.Build(kind)){Play(2);Say(posts[kind]+"建造完成");}
         else {Play(3);Say("金币不足，先去捡金币");}
@@ -152,7 +150,7 @@ public partial class Frontier {
         "范围减速 · 冻得更久","伤害 +60% · 射速 +15%","点燃敌人 · 持续掉血","伤害 +25% · 范围更大"};
     int UpgradeTarget{get{
         if(!Active)return -1;int i=game.Near();
-        return i>=0&&i<4&&game.towers[i].level>0&&game.towers[i].level<5?i:-1;
+        return i>=0&&i<4&&game.towers[i].level>0&&game.towers[i].level<game.Cap?i:-1;
     }}
     // Sits just above the tower's roof, pushed back inside the screen near the edges.
     Rect UpgradePanel{get{
@@ -161,7 +159,7 @@ public partial class Frontier {
         float roof=foot.y-TowerHeight(t)*zoom;
         return new Rect(Clamp(foot.x-w/2,12,708-w),Clamp(roof-h-14,top+120,bottom-h-200),w,h);
     }}
-    Rect UpgradeCard(int j){var r=UpgradePanel;return new Rect(r.x+12+j*222,r.y+56,214,170);}
+    Rect UpgradeCard(int j){var r=UpgradePanel;return new Rect(r.x+12+j*222,r.y+56,game.Intro?436:214,170);}
     void Improve(int path){
         var t=game.towers[game.Near()];
         if(game.Upgrade(path)){Play(2);Say(posts[t.kind]+"升到 "+t.level+" 级  ·  "+paths[t.kind*2+path]);}
@@ -175,11 +173,12 @@ public partial class Frontier {
         if(down){
             if(mode==ScreenMode.Pause||Finished){
                 bool paused=mode==ScreenMode.Pause,won=game.phase==Siege.Phase.Won;
+                if(won){RewardTap(p);return;}
                 if(In(127,Mid-24,466,84)){
-                    if(paused)mode=ScreenMode.Play;else if(won)GoMap();else StartLevel(stage);
+                    if(paused)mode=ScreenMode.Play;else StartLevel(stage);
                     Play(0);
                 }else if(In(127,Mid+74,466,78)){
-                    if(paused||won)StartLevel(stage);else GoMap();
+                    if(paused)StartLevel(stage);else GoMap();
                     Play(0);
                 }else if(paused&&In(127,Mid+166,466,78)){GoMap();Play(0);}
                 else if(paused&&In(210,Mid+254,300,68)){
@@ -197,9 +196,9 @@ public partial class Frontier {
             if(PauseButton.Contains(p)){mode=ScreenMode.Pause;ResetTouch();return;}
             if(SpeedButton.Contains(p)){speed=3-speed;Play(0);return;}
             if(V.Distance(p,SkillButton)<SkillRadius+8){Volley();return;}
-            if(Menu)for(int k=0;k<4;k++)if(BuildCard(k).Contains(p)){Choose(k);return;}
+            if(Menu)for(int k=0;k<game.Kinds;k++)if(ChoicePop(k)>.5f&&ChoiceRect(k).Contains(p)){Choose(k);return;}
             if(UpgradeTarget>=0){
-                for(int j=0;j<2;j++)if(UpgradeCard(j).Contains(p)){Improve(j);return;}
+                for(int j=0;j<(game.Intro?1:2);j++)if(UpgradeCard(j).Contains(p)){Improve(j);return;}
                 if(UpgradePanel.Contains(p))return;
             }
             if(game.phase==Siege.Phase.Ready&&ReadyButton.Contains(p)){game.wait=0;return;}
