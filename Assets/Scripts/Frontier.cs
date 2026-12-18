@@ -250,7 +250,7 @@ public partial class Frontier:MonoBehaviour {
         // The hero (6) and the arrow tower (0) loose real arrows.
         if(!burst&&(k==6||k==0)){
             float d=V.Distance(a,b);
-            arrows[shots++%arrows.Length]=new Arrow{a=a,b=b,time=.12f+d*.05f,lift=k==6?1.56f:2.05f};
+            arrows[shots++%arrows.Length]=new Arrow{a=a,b=b,time=.12f+d*.05f,lift=k==6?1.16f*ArcherScale(a):2.05f};
             return;
         }
         effects[fx++%effects.Length]=new Fx{a=a,b=b,k=k,life=.31f,burst=burst};
@@ -328,7 +328,8 @@ public partial class Frontier:MonoBehaviour {
         Sprite(quad,rangeRing,Pixel(lord),2*range,2*Siege.Range*UnitZ*view,26);
         // The ring under the lord takes the family colour chosen at creation.
         tint.SetColor("_Tint",Hue(Profile.Crests[profile.crest]));
-        Sprite(quad,foot,Pixel(lord),65*z,43*z,Depth(Pixel(lord).y)+.05f,0,tint);
+        float ringSize=ArcherScale(lord)*z;
+        Sprite(quad,foot,Pixel(lord),62*ringSize,41*ringSize,Depth(Pixel(lord).y)+.05f,0,tint);
         Archer(dt);
         Arrows(dt);
         for(int i=0;i<effects.Length;i++){

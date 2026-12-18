@@ -117,11 +117,14 @@ public partial class Frontier {
         k.Band(P.zero,.007f,.007f,P.up,.007f,.007f,0xFFF3C5,4);
         stringMesh=k.Bake();
     }
+    // Calibrated against the visible infantry silhouette (excluding transparent atlas margins).
+    const float StandingHeight=117.4f;
+    static float ArcherScale(V at)=>InfantryHeight*1.1f*FieldScale(at)/StandingHeight;
     void Archer(float dt){
         var at=game.lord;var travel=at-lastFoot;lastFoot=at;
         float dist=travel.magnitude;
         if(dt>0){
-            pace=Lerp(pace,Clamp01(dist/(dt*3.8f)),1-Exp(-dt*14));
+            pace=Lerp(pace,Clamp01(dist/(dt*Armory.WalkSpeed)),1-Exp(-dt*11));
             bool aiming=(game.pull>0||game.draw<.32f)&&game.aim.sqrMagnitude>.01f;
             var look=Heading(at,dist>.001f?travel:aiming?game.aim:V.zero);
             float before=yaw;
@@ -130,7 +133,7 @@ public partial class Frontier {
             float course=Atan2(look.x,look.z)*Rad2Deg;
             // When firing behind her she backpedals, keeping the spine within its turning range.
             bool reverse=aiming&&Abs(DeltaAngle(course,azimuth))>106;
-            stride+=dist*3.75f*(reverse?-1:1);
+            stride+=dist*4.9f*(reverse?-1:1);
             if(reverse)course+=180;
             if(aiming)course=azimuth+Clamp(DeltaAngle(azimuth,course),-58,58);
             if(look.sqrMagnitude>.0001f)yaw=MoveTowardsAngle(yaw,course,dt*720);
@@ -139,8 +142,9 @@ public partial class Frontier {
             aimTurn=MoveTowards(aimTurn,turn,dt*620);
         }
         V feet=Pixel(at);
-        Sprite(quad,shade,feet+new V(4,1)*zoom,55*zoom,21*zoom,Depth(feet.y)+.45f);
-        DrawHuntress(Floor(at)-cam.transform.forward*.42f,zoom*1.18f,yaw,pace,stride,lean,aimTurn,game.clock,game.pull,Clamp01(1-game.draw/.29f));
+        float size=zoom*ArcherScale(at);
+        Sprite(quad,shade,feet+new V(4,1)*size,51*size,20*size,Depth(feet.y)+.45f);
+        DrawHuntress(Floor(at)-cam.transform.forward*.42f,size,yaw,pace,stride,lean,aimTurn,game.clock,game.pull,Clamp01(1-game.draw/.29f));
     }
     void DrawHuntress(P pos,float scale3,float facing,float speed,float cycle,float bank,float aim,float time,float pull,float release){
         void Draw(Mesh m,M tr)=>Graphics.DrawMesh(m,tr,huntress,0,cam);

@@ -111,11 +111,11 @@ public partial class Frontier {
                 if(Finished&&!settled){
                     settled=true;bool won=game.phase==Siege.Phase.Won;
                     if(won){
-                        Reward();
+                        reward=null;
                         earned=Campaign.Stars(game.gate,game.Hp);
-                        // A first win opens the next stage; the map rolls its cloud back on return.
-                        if(profile.Win(stage,earned)&&profile.cleared<Campaign.Stages.Length)
-                            Say("新的区域已探明："+Campaign.Stages[profile.cleared].name,5);
+                        previous=GearBag.level;
+                        firstWin=profile.Win(stage,earned,out replayWin);
+                        profile.Save();
                     }
                     Play(won?4:3);
                 }

@@ -54,7 +54,10 @@ public sealed class Armory {
         stones+=g.Salvage;return true;
     }
     public void Grant(int amount,int material,Gear drop){
-        bag.Add(drop);stones+=material;xp+=amount;
+        bag.Add(drop);stones+=material;GainXp(amount);
+    }
+    public void GainXp(int amount){
+        xp+=amount;
         while(level<50&&xp>=Need){xp-=Need;level++;}
         if(level==50)xp=0;
     }
@@ -62,9 +65,10 @@ public sealed class Armory {
         public int attack,armor,extra;
         public float crit,speed,haste,reach;
     }
+    public const float WalkSpeed=2.4f,MountedSpeed=3.8f;
     public Stats Attributes(){
         int n=level-1;
-        var a=new Stats{attack=RoundToInt(Siege.Hero.Power)+2*n,speed=3.8f+.02f*n,crit=.05f+.002f*n,haste=1+.006f*n,reach=Siege.Reach};
+        var a=new Stats{attack=RoundToInt(Siege.Hero.Power)+2*n,speed=WalkSpeed+.01f*n,crit=.05f+.002f*n,haste=1+.006f*n,reach=Siege.Reach};
         foreach(var g in bag){
             if(!g.worn)continue;
             if(g.slot==0)a.crit+=g.Value*.01f;

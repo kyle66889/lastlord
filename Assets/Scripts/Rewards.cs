@@ -9,44 +9,80 @@ public partial class Frontier {
     };
     Gear reward,selected,confirm;
     int gained,materials,previous,page;
-    float reveal;
-    bool armoryOpen,firstWin;
+    bool armoryOpen,firstWin,replayWin;
     Armory GearBag=>profile.hero;
     Rect BagButton=>new Rect(366,top,144,64);
-    void Reward(){
-        previous=GearBag.level;firstWin=profile.stars[stage]==0;
-        gained=(firstWin?100:40)+stage*20;materials=(firstWin?20:5)+stage*2;
-        reward=Gear.Roll(stage,firstWin,new System.Random(Random.Range(0,int.MaxValue)));
-        GearBag.Grant(gained,materials,reward);
-        reveal=Time.unscaledTime;
-        // Profile.Win saves the drop, XP and stars in the same record update.
-    }
+    bool chestMap;
+    int PrizeStage=>chestMap?chosen:stage;
+    static string StarsText(int count)=>new string('★',count)+new string('☆',3-count);
+    Rect TierRect(int tier)=>new Rect(73+tier*195,Mid-275,184,148);
     void RewardGUI(){
-        float y=Mid-355;
-        Panel(52,y,616,710);
-        Text(new string('★',earned)+new string('☆',3-earned),60,y+14,600,56,42,Gold);
-        Text(Campaign.Stages[stage].name+"  ·  守城胜利",60,y+72,600,54,36);
-        Text("英雄 Lv."+previous+" → Lv."+GearBag.level+"     击杀 "+game.kills,60,y+133,600,44,26,Gold);
-        Text("经验 +"+gained+"     强化石 +"+materials,60,y+180,600,36,23);
-        float t=Clamp01((Time.unscaledTime-reveal)*2);
-        float w=540*SmoothStep(.14f,1,t);
-        Panel(360-w/2,y+234,w,145,0x112440,reward.Color);
-        if(t>.7f){
-            Text("首领宝箱  ·  "+reward.Name,70,y+251,580,52,30,reward.Color);
-            Text(reward.Stats,70,y+308,580,48,18);
+        int i=PrizeStage,best=profile.stars[i];
+        float y=Mid-414;
+        if(!chestMap&&replayWin){
+            Panel(36,Mid-274,648,548);
+            Text(Campaign.Stages[i].name+"  ·  重刷胜利",40,Mid-246,640,60,36,Gold);
+            Text(previous==50?"英雄已满级":"英雄经验 +"+Campaign.ReplayXp,40,Mid-163,640,68,40,Green);
+            Text("英雄 Lv."+previous+" → Lv."+GearBag.level,40,Mid-82,640,48,26);
+            Bar(130,Mid-17,460,20,GearBag.level==50?1:(float)GearBag.xp/GearBag.Need,Gold);
+            Text(GearBag.level==50?"满级":GearBag.xp+" / "+GearBag.Need,40,Mid+11,640,40,21,Dim);
+            Text("今日剩余 "+profile.Tickets(Profile.Today)+" 次挑战",40,Mid+68,640,46,23);
+            Button("重刷  -1",74,Mid+149,264,76);
+            Button("返回地图",374,Mid+149,268,76,true);
+            return;
         }
-        Button(reward.worn?"已装备":"立即装备",150,y+402,420,78,!reward.worn);
-        string next=firstWin&&stage+1<Campaign.Stages.Length?"已解锁  "+Campaign.Stages[stage+1].name+"  ·  "+Campaign.Unlocks[stage+1]:"战利品已放入装备背包";
-        Text(next,60,y+495,600,52,22,Gold);
-        Button("再战一局",91,y+576,252,88);
-        Button("返回地图",377,y+576,252,88,true);
+        Panel(36,y,648,828);
+        Text(Campaign.Stages[i].name+(chestMap?"  ·  星级宝箱":"  ·  守城胜利"),46,y+14,628,54,33,Gold);
+        Text((chestMap?"最佳成绩  "+StarsText(best):"本次 "+StarsText(earned)+"    最佳 "+StarsText(best)),40,y+71,640,48,29);
+        for(int n=0;n<3;n++){
+            var r=TierRect(n);bool done=profile.Claimed(i,n),can=n<best&&!done;
+            Panel(r.x,r.y,r.width,r.height,can?0x1F654D:0x162F52,can?Gold:0x577497);
+            Text(new string('★',n+1),r.x,r.y+6,r.width,36,24,n<best?Gold:Dim);
+            float x=r.center.x,b=r.y+46;
+            int rim=done?0x8496AD:can?Gold:0x6C7991;
+            RectAt(x-38,b,76,51,rim,1,10);
+            RectAt(x-33,b+5,66,41,can?0xB85D26:Ink,1,5);
+            RectAt(x-38,b+19,76,5,rim);RectAt(x-8,b+15,16,16,rim,1,4);
+            Text(done?"已领取":can?"开宝箱":n==0?"守住城池":n==1?"耐久 40% 以上":"耐久 80% 以上",r.x,r.y+102,r.width,38,22,can?Gold:Dim);
+        }
+        if(reward!=null){
+            DrawGear(reward,new Rect(252,y+295,216,201));
+            Text(reward.Name+"   ·   英雄 Lv."+previous+" → "+GearBag.level,45,y+495,630,42,25,reward.Color);
+            Text(reward.Stats,44,y+540,632,38,18);
+            Text("经验 +"+gained+"    强化石 +"+materials,45,y+582,630,40,24,Gold);
+            Button(reward.worn?"已装备":"立即装备",174,y+634,372,68,!reward.worn);
+        }else{
+            Text(profile.Pending(i)?"点击上方宝箱领取奖励":best==3?"三星宝箱已领完":"每个星级可领取一次奖励",50,y+339,620,64,31,Gold);
+            Text("一星  守住城池     二星  耐久 40% 以上     三星  耐久 80% 以上",40,y+429,640,54,21);
+            Text("每箱含随机装备，经验和强化石",40,y+494,640,52,23,Dim);
+            if(!chestMap&&firstWin&&i+1<Campaign.Stages.Length)
+                Text("已解锁  "+Campaign.Stages[i+1].name+" · "+Campaign.Unlocks[i+1],40,y+585,640,62,26,Gold);
+        }
+        if(!chestMap)Button(best==3?"重刷  -1":"再战  -1",74,y+727,264,76);
+        else Text(profile.Pending(i)?"还有宝箱可领取":best==3?"三星已完成":"星级宝箱",74,y+727,264,76,23,Dim);
+        Button("返回地图",374,y+727,268,76,true);
     }
     void RewardTap(V p){
-        float y=Mid-355;
-        if(new Rect(150,y+402,420,78).Contains(p)&&!reward.worn){
+        int i=PrizeStage;
+        if(!chestMap&&replayWin){
+            if(new Rect(74,Mid+149,264,76).Contains(p))StartLevel(i);
+            else if(new Rect(374,Mid+149,268,76).Contains(p))GoMap();
+            return;
+        }
+        for(int n=0;n<3;n++)if(TierRect(n).Contains(p)){
+            int level=GearBag.level;
+            var drop=profile.Claim(i,n,new System.Random(Random.Range(0,int.MaxValue)),out int xp,out int stones);
+            if(drop==null)return;
+            reward=drop;previous=level;gained=xp;materials=stones;
+            profile.Save();Play(2);return;
+        }
+        float y=Mid-414;
+        if(reward!=null&&new Rect(174,y+634,372,68).Contains(p)&&!reward.worn){
             GearBag.Equip(reward);profile.Save();Play(2);
-        }else if(new Rect(91,y+576,252,88).Contains(p))StartLevel(stage);
-        else if(new Rect(377,y+576,252,88).Contains(p))GoMap();
+        }else if(!chestMap&&new Rect(74,y+727,264,76).Contains(p))StartLevel(i);
+        else if(new Rect(374,y+727,268,76).Contains(p)){
+            if(chestMap){chestMap=false;reward=null;}else GoMap();
+        }
     }
     void OpenBag(){
         armoryOpen=true;page=0;confirm=null;
@@ -75,7 +111,7 @@ public partial class Frontier {
         }
         Text("装备背包  ·  "+(page+1)+" / "+Max(1,(GearBag.bag.Count+5)/6),60,y+344,600,50,23,Gold);
         Text("◀",65,y+342,100,54,27);Text("▶",555,y+342,100,54,27);
-        if(GearBag.bag.Count==0)Text("击败首领，获得第一件装备",40,y+458,640,72,25,Dim);
+        if(GearBag.bag.Count==0)Text("领取星级宝箱获得第一件装备",40,y+458,640,72,25,Dim);
         for(int i=0;i<6;i++){
             var g=Item(i);if(g==null)continue;var r=ItemRect(i);
             RectAt(r.x,r.y,r.width,r.height,selected==g?0x34639A:Deep,.94f,13);
@@ -83,11 +119,12 @@ public partial class Frontier {
             Text(g.Name+(g.worn?"  已穿戴":""),r.x,r.y,r.width,r.height,21,g.Color);
         }
         if(selected==null)return;
-        Text(Gear.Slots[selected.slot]+"  ·  "+selected.Name,40,y+640,640,56,27,selected.Color);
-        Text(selected.Stats,40,y+698,640,44,18);
+        DrawGear(selected,new Rect(53,y+647,160,160));
+        Text(Gear.Slots[selected.slot]+"  ·  "+selected.Name,212,y+640,444,56,25,selected.Color);
+        Text(selected.Stats,212,y+698,444,44,15);
         var old=GearBag.Worn(selected.slot);
         Text(confirm!=null?"再次点击分解，获得 "+selected.Salvage+" 强化石":
-            old!=null&&old!=selected?"当前 "+old.Stats:selected.plus==10?"已满级":"强化消耗 "+selected.Cost+" 强化石",36,y+750,648,54,18,Dim);
+            old!=null&&old!=selected?"当前 "+old.Stats:selected.plus==10?"已满级":"强化消耗 "+selected.Cost+" 强化石",212,y+750,444,54,15,Dim);
         Button(selected.worn?"卸下":"装备",60,y+830,186,82,true);
         Button("强化",267,y+830,186,82,GearBag.stones>=selected.Cost&&selected.plus<10);
         if(!selected.worn)Button(confirm!=null?"确认":"分解",474,y+830,186,82);

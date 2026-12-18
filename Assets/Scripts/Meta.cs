@@ -165,10 +165,17 @@ public partial class Frontier {
 
     // ---- Screens -------------------------------------------------------------------------------
     void GoMap(){
-        mode=ScreenMode.Map;chosen=-1;ResetTouch();metaFinger=-99;
+        mode=ScreenMode.Map;chosen=-1;ResetTouch();metaFinger=-99;chestMap=false;reward=null;
         mapGoal=Focus(profile.Frontier);
     }
     void StartLevel(int i){
+        int day=Profile.Today;
+        if(!profile.Enter(i,day)){
+            GoMap();chosen=profile.Open(i)?i:-1;
+            Say(day>profile.checkDay?"请先签到领取 10 次挑战":"今日次数已用完，明天再来");
+            return;
+        }
+        profile.Save();reward=null;chestMap=false;
         stage=i;StartMap(i);
     }
     static readonly string[] surnames={"林","赵","陈","萧","沈","顾","苏","陆","秦","温","韩","叶"};
@@ -188,6 +195,7 @@ public partial class Frontier {
         WorldScene(dt);
     }
     void MetaBack(){
+        if(chestMap){chestMap=false;reward=null;return;}
         if(armoryOpen){armoryOpen=false;return;}
         if(mode==ScreenMode.Login)Application.Quit();
         else if(mode==ScreenMode.Create)mode=ScreenMode.Login;
@@ -207,6 +215,8 @@ public partial class Frontier {
     V Swatch(int k)=>new V(360+(k-1.5f)*124,CreateY+548);
     Rect CreateButton=>new Rect(127,CreateY+660,466,92);
     Rect StagePanel=>new Rect(24,bottom-340,672,310);
+    Rect DailyButton=>new Rect(430,top+86,276,68);
+    Rect ChestsButton=>new Rect(StagePanel.x+26,StagePanel.y+210,330,78);
     Rect FightButton{get{var r=StagePanel;return new Rect(r.xMax-236,r.yMax-116,212,92);}}
     Rect ProfileChip=>new Rect(14,top,330,80);
 
@@ -214,7 +224,7 @@ public partial class Frontier {
         if(down&&metaFinger==-99){metaFinger=id;metaStart=p;metaScroll=mapGoal;metaDrag=false;}
         if(id!=metaFinger)return;
         if((p-metaStart).magnitude>14)metaDrag=true;
-        if(metaDrag&&!armoryOpen&&mode==ScreenMode.Map){mapGoal=ClampMap(metaScroll-(p.y-metaStart.y));mapY=mapGoal;}
+        if(metaDrag&&!armoryOpen&&!chestMap&&mode==ScreenMode.Map){mapGoal=ClampMap(metaScroll-(p.y-metaStart.y));mapY=mapGoal;}
         if(!up)return;
         metaFinger=-99;
         if(!metaDrag)MetaTap(p);
@@ -241,31 +251,41 @@ public partial class Frontier {
             for(int k=0;k<Profile.Crests.Length;k++)if(V.Distance(p,Swatch(k))<52){crestPick=k;Play(0);return;}
             if(CreateButton.Contains(p)&&Tidy(draft).Length>0){
                 profile.name=Tidy(draft);profile.crest=crestPick;profile.Save();keyboard=null;
-                fogAt=profile.Frontier;GoMap();chosen=0;Play(2);Say("欢迎，"+profile.name+"领主。点「出战」开始第一关",4);
+                fogAt=profile.Frontier;GoMap();chosen=0;Play(2);Say("欢迎，"+profile.name+"领主。每天签到领取挑战次数",4);
             }
             return;
         }
         if(armoryOpen){ArmoryTap(p);return;}
+        if(chestMap){RewardTap(p);return;}
+        if(DailyButton.Contains(p)){
+            if(profile.CheckIn(Profile.Today)){profile.Save();Play(2);Say("签到成功，今日可挑战 10 次");}
+            else Say("今日已签到，剩余 "+profile.Tickets(Profile.Today)+" 次");
+            return;
+        }
         if(BagButton.Contains(p)){OpenBag();return;}
         // World map.
+        if(chosen>=0&&ChestsButton.Contains(p)){
+            chestMap=true;reward=null;Play(0);return;
+        }
         if(chosen>=0&&FightButton.Contains(p)){Play(0);StartLevel(chosen);return;}
+        if(chosen>=0&&StagePanel.Contains(p))return;
         if(ProfileChip.Contains(p)){mode=ScreenMode.Login;Play(0);return;}
         for(int i=0;i<=profile.Frontier;i++){
             V c=OnMap(Campaign.Stages[i].spot);
             if(V.Distance(p,c-new V(0,40))<85){chosen=i;mapGoal=Focus(i);Play(0);return;}
         }
-        if(chosen>=0&&StagePanel.Contains(p))return;
         chosen=-1;
     }
 
     // ---- GUI -----------------------------------------------------------------------------------
     void MetaGUI(){
         if(armoryOpen){ArmoryGUI();return;}
+        if(chestMap){RectAt(0,0,720,H,Deep,.75f);RewardGUI();return;}
         if(mode==ScreenMode.Map)MapGUI();
         else if(mode==ScreenMode.Login)LoginGUI();
         else CreateGUI();
         if(notice>0){
-            float a=Clamp01(notice*3),y=top+96;
+            float a=Clamp01(notice*3),y=top+164;
             label.fontSize=21;float w=Min(680,label.CalcSize(new GUIContent(message)).x+48);
             RectAt(360-w/2,y,w,44,Deep,.72f*a,22);
             var old=GUI.color;GUI.color=new Color(1,1,1,a);Text(message,360-w/2,y,w,44,21);GUI.color=old;
@@ -343,6 +363,9 @@ public partial class Frontier {
         Chip(530,top,176,60,.6f);
         Text("★ "+profile.TotalStars+" / "+3*Campaign.Stages.Length,530,top,176,60,26,Gold);
         Button("装备",BagButton.x,BagButton.y,144,64);
+        int day=Profile.Today;
+        var daily=DailyButton;
+        Button(day>profile.checkDay?"签到领取 10 次":"今日剩余 "+profile.Tickets(day)+" 次",daily.x,daily.y,daily.width,daily.height,day>profile.checkDay);
         if(chosen<0){
             Chip(200,bottom-100,320,50,.6f);Text("点击关卡查看详情",200,bottom-101,320,52,21);
             return;
@@ -351,12 +374,12 @@ public partial class Frontier {
         Panel(p.x,p.y,p.width,p.height,Ink,Gold,24);
         Text("第 "+(chosen+1)+" 关",p.x+30,p.y+18,200,36,21,Dim,TextAnchor.MiddleLeft);
         Text(st.name,p.x+30,p.y+50,420,60,40,Gold,TextAnchor.MiddleLeft);
-        Text(st.blurb,p.x+30,p.y+114,612,40,22,White,TextAnchor.MiddleLeft);
+        bool replay=profile.stars[chosen]==3;
+        Text(replay?(GearBag.level==50?"英雄已满级，重刷无奖励":"重刷胜利仅获得 "+Campaign.ReplayXp+" 点英雄经验"):st.blurb,p.x+30,p.y+114,612,40,22,White,TextAnchor.MiddleLeft);
         Text(Campaign.Waves[chosen]+" 波守城  ·  "+Campaign.Unlocks[chosen]+"  ·  建筑最高 Lv."+Campaign.Caps[chosen],p.x+30,p.y+156,612,36,18,Dim,TextAnchor.MiddleLeft);
-        int level=Clamp(RoundToInt((st.hard-1)*3)+1,1,5);string pips="";for(int n=0;n<5;n++)pips+=n<level?"●":"○";
-        Text("难度  "+pips,p.x+30,p.y+202,300,36,20,0xFFB08A,TextAnchor.MiddleLeft);
-        int best=profile.stars[chosen];string got="";for(int n=0;n<3;n++)got+=n<best?"★":"☆";
-        Text(best>0?"最佳  "+got:"尚未通关",p.x+30,p.y+244,300,40,best>0?24:20,best>0?Gold:Dim,TextAnchor.MiddleLeft);
-        var f=FightButton;Button("出战",f.x,f.y,f.width,f.height,true);
+        var box=ChestsButton;int best=profile.stars[chosen];
+        Button(StarsText(best)+(profile.Pending(chosen)?"  领宝箱":"  宝箱"),box.x,box.y,box.width,box.height,profile.Pending(chosen));
+        var f=FightButton;
+        Button(replay?"重刷  -1":"出战  -1",f.x,f.y,f.width,f.height,profile.Tickets(day)>0);
     }
 }

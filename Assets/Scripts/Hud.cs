@@ -37,7 +37,9 @@ public partial class Frontier {
     }
     void Icon(Rect r,Rect uv)=>GUI.DrawTextureWithTexCoords(r,ui,UV(uv,512,256));
     void Coin(Rect r)=>GUI.DrawTexture(r,coinIcon,ScaleMode.ScaleToFit);
-    float EnemySize(Siege.Foe e)=>(e.type==3?110:e.type==2?81:e.type==1?53:59)*Lerp(.78f,1.1f,(9-e.p.y)/17);
+    const float InfantryHeight=59;
+    static float FieldScale(V p)=>Lerp(.78f,1.1f,(9-p.y)/17);
+    float EnemySize(Siege.Foe e)=>(e.type==3?110:e.type==2?81:e.type==1?53:InfantryHeight)*FieldScale(e.p);
     // Translucent dark chip used for every small readout.
     void Chip(float x,float y,float w,float h,float alpha=.55f)=>RectAt(x,y,w,h,Deep,alpha,h/2);
     // The plots themselves are drawn on the ground (Frontier.Plots); here go their prices, the
@@ -229,8 +231,8 @@ public partial class Frontier {
         Text(pause?"暂停守城":"城门失守",80,Mid-236,560,84,46,Gold);
         Text("第 "+(stage+1)+" 关  ·  第 "+game.wave+" 波  ·  击杀 "+game.kills,80,Mid-150,560,49,25);
         Text(pause?"移动到塔位建造，靠近防御塔升级":"开局先建箭塔，再去远处的金矿",80,Mid-102,560,48,22,Dim);
-        Button(pause?"继续守城":"重试本关",127,Mid-24,466,84,true);
-        Button(pause?"重新开始":"返回地图",127,Mid+74,466,78);
+        Button(pause?"继续守城":"重试本关  -1",127,Mid-24,466,84,true);
+        Button(pause?"重新开始  -1":"返回地图",127,Mid+74,466,78);
         if(pause){
             Button("返回地图",127,Mid+166,466,78);
             Text(sound?"音效   开":"音效   关",210,Mid+254,300,68,23,Dim);
