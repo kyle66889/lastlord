@@ -66,6 +66,8 @@ public sealed class Siege {
     public static float Tough=1.6f;public static int Extra=2;
     public static float Tower=1,Health=1.4f,Growth=.06f;
     public static readonly string[] Names={"青松峡谷","赤枫双隘"};
+    // Campaign difficulty: enemy health multiplier for later stages on the same battlefield.
+    public float hard=1;
     public Siege(int level,int growth=0,int seed=42){
         map=level;rank=growth;random=new Random(seed);
         Gate=map==1?new V(0,-5.2f):Art(245,560);
@@ -153,7 +155,9 @@ public sealed class Siege {
         ore-=t.Cost;t.level++;if(path==0)t.a++;else t.b++;
         burst?.Invoke(t.p,3);return true;
     }
-    public static V Bound(V p)=>new V(Clamp(p.x,-4.95f,4.95f),Clamp(p.y,-8,8.75f));
+    // The whole painting is walkable, up to about 24 px from its edges, so the hero can ride out
+    // to where the enemies march in.
+    public static V Bound(V p)=>new V(Clamp(p.x,-5.7f,5.7f),Clamp(p.y,-10.4f,10.4f));
     public void Pick(int i){
         if(phase!=Phase.Choice)return;
         int s=options[i];perks[s]++;if(s==5)gate=Min(Hp,gate+180);
@@ -244,7 +248,7 @@ public sealed class Siege {
             e.lane=k>=2?2:((serial*3+2)%5);serial++;e.offset=(float)random.NextDouble()*.28f-.14f;
             e.dist=0;e.p=Along(e.lane,0)+new V(0,e.offset);
         }
-        e.life=e.max=(36+wave*13+wave*wave*1.32f)*(k==3?6.5f:k==2?4:k==1?.69f:1)*(Health+wave*Growth)*(map==1?Tough:1);
+        e.life=e.max=(36+wave*13+wave*wave*1.32f)*(k==3?6.5f:k==2?4:k==1?.69f:1)*(Health+wave*Growth)*(map==1?Tough:1)*hard;
         e.type=k;e.hit=e.slow=e.fire=e.burn=e.bite=e.attack=0;e.speed=(.88f+.035f*wave)*(k==1?1.65f:k>=2?.71f:1);
         enemies.Add(e);left--;spawn=serial%5==0?1.43f:.19f;
     }

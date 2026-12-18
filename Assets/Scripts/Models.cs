@@ -20,6 +20,21 @@ public partial class Frontier {
                 Tri(c+up,p1+up,p0+up,face);Tri(c-up,p0-up,p1-up,face);
             }
         }
+        // Upright prism (a low-poly cylinder) standing on its base centre.
+        public void Prism(Vector3 b,float r,float h,int sides,int col){
+            for(int i=0;i<sides;i++){
+                float a0=2*PI*i/sides,a1=2*PI*(i+1)/sides;
+                var p0=b+new Vector3(Cos(a0)*r,0,Sin(a0)*r);var p1=b+new Vector3(Cos(a1)*r,0,Sin(a1)*r);
+                Quad(p0,p0+Vector3.up*h,p1+Vector3.up*h,p1,col);
+                Tri(b+Vector3.up*h,p1+Vector3.up*h,p0+Vector3.up*h,col);
+            }
+        }
+        public void Cone(Vector3 b,float r,float h,int sides,int col){
+            for(int i=0;i<sides;i++){
+                float a0=2*PI*i/sides,a1=2*PI*(i+1)/sides;
+                Tri(b+new Vector3(Cos(a0)*r,0,Sin(a0)*r),b+Vector3.up*h,b+new Vector3(Cos(a1)*r,0,Sin(a1)*r),col);
+            }
+        }
         public Mesh Bake(){
             var m=new Mesh();m.SetVertices(v);m.SetColors(c);m.SetTriangles(t,0);m.RecalculateNormals();m.RecalculateBounds();return m;
         }
@@ -38,17 +53,69 @@ public partial class Frontier {
     // World-space vector of a field direction at the hero's spot (field x and depth are scaled
     // differently on the painting).
     Vector3 Heading(V at,V dir)=>Floor(at+dir.normalized*.5f)-Floor(at);
+    // Mounted lord. The atlas has four facings (front, front three-quarter, side-back, back) that
+    // mirror for the left; to keep turns from reading as a slide, the facing eases round, each
+    // change of pose pinches the card's width and swaps the art at the narrowest point, and the
+    // horse gallops (bob, rock, squash on landing), leans into turns and kicks up dust.
+    float pace,lean,pinch=1;int pose=-1,goal=-1,from;
+    struct Puff{public V p;public float age;}
+    readonly Puff[] dust=new Puff[24];int puffs;float puffClock;
     void Archer(float dt){
         var p=game.lord;float run=Clamp01(motion.magnitude);
+        float was=pace;pace=Lerp(pace,run,1-Exp(-dt*7));
+        float surge=dt>0?(pace-was)/dt:0;
         bool aiming=game.draw<1.1f&&game.aim.sqrMagnitude>.01f;
         Vector3 look=aiming?Heading(p,game.aim):run>.1f?Heading(p,new V(motion.x,motion.y)):Vector3.zero;
-        if(look.sqrMagnitude>1e-5f)yaw=MoveTowardsAngle(yaw,Atan2(look.x,look.z)*Rad2Deg,dt*720);
-        stride+=dt*run*11;
+        float before=yaw;
+        if(look.sqrMagnitude>1e-5f){
+            float target=Atan2(look.x,look.z)*Rad2Deg;
+            // Eased turn with a floor speed, so long turns sweep through the in-between poses.
+            yaw=MoveTowardsAngle(LerpAngle(yaw,target,1-Exp(-dt*9)),target,dt*160);
+        }
+        float spin=dt>0?DeltaAngle(before,yaw)/dt:0;
+        lean=Lerp(lean,Clamp(spin/500,-1,1),1-Exp(-dt*10));
+        stride+=dt*pace*12;
         float side=Sin(yaw*Deg2Rad),forward=Cos(yaw*Deg2Rad);
         int tile=forward>.55f?3:forward<-.92f?1:forward<-.36f?0:2;
-        float bob=Abs(Sin(stride))*4*run+Sin(game.clock*3);
+        int want=tile*2+(side<0?1:0);
+        if(pose<0){pose=goal=want;}
+        if(want!=goal){goal=want;if(pinch>=1){pinch=0;from=pose;}}
+        if(pinch<1){
+            pinch=Min(1,pinch+dt/.16f);
+            if(pinch>=.5f)pose=goal;
+            if(pinch>=1&&pose!=goal){pinch=0;from=pose;}
+        }
+        // A mirror-only change (left to right) is a full about-turn; the others are quarter turns.
+        bool about=from/2==goal/2;
+        float narrow=Lerp(1,about?.12f:.55f,Sin(pinch*PI));
+        // Gallop: two beats per stride; the card squashes as the hooves land and stretches in the air.
+        float air=Abs(Sin(stride));
+        float bob=air*7*pace+(1-pace)*1.2f*Sin(game.clock*2.6f);
+        float squash=1+.07f*pace*(air-.5f)+(1-pace)*.015f*Sin(game.clock*2.6f);
         float kick=Clamp01(1-game.draw/.16f);
-        Unit(tile,p,94,bob+kick*3,Sin(stride)*run*3-side*kick*6,ink,side<0);
+        // Rocking horse when seen from the side, a lean into turns, a dip forward when setting off.
+        float facing=side<0?-1:1,profile=Abs(side);
+        float roll=Sin(stride)*5*pace*profile-lean*9-facing*Clamp(surge*.9f,-4,6)*profile-side*kick*6;
+        float h=94*zoom,w=h*cells[pose/2].width/cells[pose/2].height;
+        V feet=Pixel(p);float d=Depth(feet.y);
+        // Contact shadow that tightens while the horse is in the air.
+        tint.SetColor("_Tint",new Color(.08f,.05f,.03f,.5f-.18f*air*pace));
+        Sprite(quad,shade,feet+new V(w*.08f,-h*.04f),w*(.95f-.12f*air*pace),h*.2f,d+.035f,0,tint);
+        // Dust behind the hooves while galloping.
+        puffClock-=dt;
+        if(pace>.35f&&puffClock<=0){
+            puffClock=.11f;
+            V back=motion.sqrMagnitude>.01f?-motion.normalized*.3f:V.zero;
+            dust[puffs++%dust.Length]=new Puff{p=p+back+new V(Random.Range(-.12f,.12f),Random.Range(-.08f,.08f)),age=0};
+        }
+        for(int i=0;i<dust.Length;i++){
+            ref var f=ref dust[i];if(f.age>=.5f)continue;
+            f.age+=dt;float u=f.age/.5f;V at=Pixel(f.p)-V.up*(u*10*zoom);
+            tint.SetColor("_Tint",new Color(.86f,.74f,.56f,.45f*(1-u)));
+            Sprite(quad,shade,at,(14+22*u)*zoom,(9+12*u)*zoom,Depth(at.y)+.03f,0,tint);
+        }
+        float lift=(bob+kick*3)*zoom;
+        Sprite(tiles[pose/2],ink,feet-V.up*(h*squash*.485f+lift),(pose%2==1?-w:w)*narrow/Max(.8f,squash),h*squash,d,roll);
         // The stack sits on the trailing saddle bag, clear of the crown.
         int pile=Min(16,CeilToInt(game.ore/14));
         for(int i=0;i<pile;i++){

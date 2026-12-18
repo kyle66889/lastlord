@@ -97,6 +97,7 @@ public partial class Frontier:MonoBehaviour {
         wood=Tinted(0xA8743E);steel=Tinted(0xF2F6FF);feather=Tinted(0xE5463A);
         plain=Sheet(Texture2D.whiteTexture);
         BuildModels();
+        BuildWorld();
     }
     Material Tinted(int color){var m=new Material(crystal);m.SetColor("_Tint",Hue(color));m.renderQueue=3000;return m;}
     static Mesh Box(Vector3 c,Vector3 size){
@@ -129,9 +130,9 @@ public partial class Frontier:MonoBehaviour {
     // ---- Coordinates -------------------------------------------------------------------------
     // Siege works in field units (x: -4.95..4.95, z: -8 gate .. 9 cave). The valley painting is
     // 941 x 1672; a field unit is 78.4 px across and 64.4 px deep on it (painted perspective).
-    // The painting is shown 1.16x larger than the screen and the camera follows the hero,
+    // The painting is shown 1.3x larger than the screen and the camera follows the hero,
     // clamped so the painting always covers the whole screen.
-    const float ArtW=941,ArtH=1672,UnitX=78.4f,UnitZ=64.4f,Closer=1.16f;
+    const float ArtW=941,ArtH=1672,UnitX=78.4f,UnitZ=64.4f,Closer=1.3f;
     float view,offX,offY;
     float zoom=>view*ArtW/720;
     void Fit()=>view=Max(720/ArtW,H/ArtH)*Closer;
@@ -166,6 +167,15 @@ public partial class Frontier:MonoBehaviour {
         V s=Pixel(p);float w=height*cells[tile].width/cells[tile].height;
         if(shadow)Sprite(quad,shade,s+new V(-w*.19f,-height*.055f),w*1.25f,height*.32f,Depth(s.y)+.035f);
         Sprite(tiles[tile],mat??ink,s-V.up*(height*.485f+lift),(flip?-w:w)*turn,height,Depth(s.y)-layer,roll);
+    }
+    // Contact shadow for a standing building w x h screen px: a soft wide pool under the whole
+    // footprint and a darker core, nudged down-right away from the top-left sun.
+    void Footprint(V p,float w,float h){
+        V s=Pixel(p);float d=Depth(s.y);
+        tint.SetColor("_Tint",new Color(.1f,.07f,.04f,.46f));
+        Sprite(quad,shade,s+new V(w*.07f,-h*.07f),w*1.08f,h*.3f,d+.045f,0,tint);
+        tint.SetColor("_Tint",new Color(.06f,.04f,.02f,.5f));
+        Sprite(quad,shade,s+new V(w*.04f,-h*.06f),w*.78f,h*.17f,d+.04f,0,tint);
     }
     readonly int[] building={8,9,10,11};
     // Build plots: every site the gold can pay for, plus the one the hero stands on (4 is the gate).
@@ -228,6 +238,18 @@ public partial class Frontier:MonoBehaviour {
         Sprite(quad,paper,OnScreen(new V(ArtW/2,ArtH/2)),ArtW*view,ArtH*view,30);
         float time=game.clock,z=zoom;
         if(game.map==0){
+            // Enemy gate where the road leaves the painting on the left: a dark swirl with a
+            // pulsing red glow; the troops march out of it.
+            V gate=Pixel(Siege.Art(30,1191));float beat=.5f+.5f*Sin(time*4);
+            tint.SetColor("_Tint",new Color(.16f,.03f,.08f,.75f));
+            Sprite(quad,shade,gate,120*z,62*z,Depth(gate.y)+1.2f,0,tint);
+            tint.SetColor("_Tint",new Color(.45f,.05f,.12f,.8f));
+            Sprite(quad,shade,gate,72*z,36*z,Depth(gate.y)+1.19f,0,tint);
+            LightAt(gate-V.up*14*z,(110+24*beat)*z,0xFF3B3B,.6f);
+            for(int j=0;j<5;j++){
+                float a=time*2.2f+j*2*PI/5;
+                LightAt(gate+new V(Cos(a)*46,Sin(a)*22-10)*z,14*z,0xFF8A5A);
+            }
             // Advance the markers in field distance, so they turn with the road.
             for(float d=time%1.18f;d<game.Length(2)-.3f;d+=1.18f){
                 V a=Pixel(game.Along(2,d)),dir=Pixel(game.Along(2,d+.25f))-a;
@@ -241,7 +263,11 @@ public partial class Frontier:MonoBehaviour {
             var t=game.towers[i];
             if(t.level==0)continue;
             if(near==i)Sprite(quad,foot,Pixel(t.p),126*z,45*z,Depth(Pixel(t.p).y)-.24f);
-            Unit(building[t.kind],t.p,TowerHeight(t));
+            // The art stops a little above the card's bottom edge, so drop the card onto the ground,
+            // and pin it there with a footprint shadow under all the stand's legs.
+            float tall=TowerHeight(t);
+            Footprint(t.p,tall*z*cells[building[t.kind]].width/cells[building[t.kind]].height,tall*z);
+            Unit(building[t.kind],t.p,tall,-tall*.03f,0,null,false,false);
         }
         Plots(near);
         foreach(var e in game.enemies){
@@ -260,7 +286,9 @@ public partial class Frontier:MonoBehaviour {
         var lord=game.lord;
         float range=Siege.Range*UnitX*view;
         Sprite(quad,rangeRing,Pixel(lord),2*range,2*Siege.Range*UnitZ*view,26);
-        Sprite(quad,foot,Pixel(lord),65*z,43*z,Depth(Pixel(lord).y)+.05f);
+        // The ring under the lord takes the family colour chosen at creation.
+        tint.SetColor("_Tint",Hue(Profile.Crests[profile.crest]));
+        Sprite(quad,foot,Pixel(lord),65*z,43*z,Depth(Pixel(lord).y)+.05f,0,tint);
         Archer(dt);
         Arrows(dt);
         for(int i=0;i<effects.Length;i++){

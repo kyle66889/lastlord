@@ -4,7 +4,7 @@ using V=UnityEngine.Vector2;
 // Input and game flow. One archer hero: drag anywhere to walk, she shoots on her own, mines at
 // the carts and builds by standing on the gold rings. The camera follows her.
 public partial class Frontier {
-    enum ScreenMode {Home,Play,Pause}
+    enum ScreenMode {Login,Create,Map,Play,Pause}
     ScreenMode mode;
     float H,scale,top,bottom,speed=1,notice,chime;
     readonly System.Collections.Generic.HashSet<int> held=new System.Collections.Generic.HashSet<int>();
@@ -44,7 +44,9 @@ public partial class Frontier {
             }
             clips[i]=AudioClip.Create("tone",n,1,22050,false);clips[i].SetData(wave,0);
         }
-        StartMap(0);mode=ScreenMode.Home;
+        StartMap(0);
+        profile=Profile.Load();fogAt=profile.Frontier;mapY=mapGoal=Focus(profile.Frontier);
+        mode=ScreenMode.Login;
     }
     void Play(int i){if(sound)speaker.PlayOneShot(clips[i]);}
     void StartMap(int stage){
@@ -69,10 +71,10 @@ public partial class Frontier {
     void Update(){
         Layout();Frame();float dt=Min(Time.unscaledDeltaTime,.08f);notice-=dt;
         if(Input.GetKeyDown(KeyCode.Escape)){
-            if(mode==ScreenMode.Home)Application.Quit();
+            if(Meta)MetaBack();
             else if(mode==ScreenMode.Pause)mode=ScreenMode.Play;
             else if(Active)mode=ScreenMode.Pause;
-            else if(Finished)mode=ScreenMode.Home;
+            else if(Finished)GoMap();
             ResetTouch();
         }
         if(Input.touchCount>0){
@@ -82,7 +84,7 @@ public partial class Frontier {
                 // the end, so a finger that ends without ever beginning counts as a tap.
                 bool began=t.phase==TouchPhase.Began,ended=t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled;
                 if(began)held.Add(t.fingerId);
-                if(ended&&!held.Remove(t.fingerId)){Handle(t.fingerId,t.position,true,false,false);if(stick==t.fingerId)ResetTouch();continue;}
+                if(ended&&!held.Remove(t.fingerId)){Handle(t.fingerId,t.position,true,true,false);if(stick==t.fingerId)ResetTouch();continue;}
                 Handle(t.fingerId,t.position,began,t.phase==TouchPhase.Ended,t.phase==TouchPhase.Canceled);
             }
         }else if(Input.GetMouseButton(0)||Input.GetMouseButtonUp(0)){
@@ -108,21 +110,27 @@ public partial class Frontier {
                 if(game.phase==Siege.Phase.Choice)Play(2);
                 if(Finished&&!settled){
                     settled=true;bool won=game.phase==Siege.Phase.Won;
-                    if(won){rank=Min(10,rank+1);PlayerPrefs.SetInt("valor",rank);PlayerPrefs.Save();}
+                    if(won){
+                        rank=Min(10,rank+1);PlayerPrefs.SetInt("valor",rank);
+                        earned=Campaign.Stars(game.gate,game.Hp);
+                        // A first win opens the next stage; the map rolls its cloud back on return.
+                        if(profile.Win(stage,earned)&&profile.cleared<Campaign.Stages.Length)
+                            Say("新的区域已探明："+Campaign.Stages[profile.cleared].name,5);
+                    }
                     Play(won?4:3);
                 }
             }
         }
-        Follow(dt);
-        Paint(Active?dt*speed:0);
+        if(Meta)MetaUpdate(dt);
+        else{Follow(dt);Paint(Active?dt*speed:0);}
     }
+    int earned;
     void Volley(){
         if(game.skill>0){Say("齐射冷却中");return;}
         if(game.enemies.Count==0){Say("等待敌军进入战场");return;}
         game.Cast();Play(1);Say("齐射！");
     }
     float Mid=>H*.5f;
-    float MenuY=>Min(bottom-330,H*.6f);
     // Hit areas shared with Hud.cs.
     Rect PauseButton=>new Rect(14,top,64,60);
     Rect SpeedButton=>new Rect(86,top,64,60);
@@ -162,21 +170,18 @@ public partial class Frontier {
     void Handle(int id,V px,bool down,bool up,bool cancel){
         V p=new V(px.x/scale,H-px.y/scale);
         bool In(float x,float y,float w,float h)=>new Rect(x,y,w,h).Contains(p);
-        if(cancel){if(stick==id)ResetTouch();return;}
+        if(cancel){if(stick==id)ResetTouch();if(metaFinger==id)metaFinger=-99;return;}
+        if(Meta){MetaTouch(id,p,down,up);return;}
         if(down){
-            if(mode==ScreenMode.Home){
-                if(In(110,MenuY,500,112)){StartMap(0);Play(0);}
-                return;
-            }
             if(mode==ScreenMode.Pause||Finished){
-                bool paused=mode==ScreenMode.Pause;
+                bool paused=mode==ScreenMode.Pause,won=game.phase==Siege.Phase.Won;
                 if(In(127,Mid-24,466,84)){
-                    if(paused)mode=ScreenMode.Play;else StartMap(game.map);
+                    if(paused)mode=ScreenMode.Play;else if(won)GoMap();else StartLevel(stage);
                     Play(0);
                 }else if(In(127,Mid+74,466,78)){
-                    if(paused)StartMap(game.map);else{StartMap(game.map);mode=ScreenMode.Home;}
+                    if(paused||won)StartLevel(stage);else GoMap();
                     Play(0);
-                }else if(paused&&In(127,Mid+166,466,78)){StartMap(game.map);mode=ScreenMode.Home;}
+                }else if(paused&&In(127,Mid+166,466,78)){GoMap();Play(0);}
                 else if(paused&&In(210,Mid+254,300,68)){
                     sound=!sound;PlayerPrefs.SetInt("sound",sound?1:0);PlayerPrefs.Save();Play(0);
                 }

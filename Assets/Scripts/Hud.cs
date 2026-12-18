@@ -40,21 +40,6 @@ public partial class Frontier {
     float EnemySize(Siege.Foe e)=>(e.type==3?110:e.type==2?81:e.type==1?53:59)*Lerp(.78f,1.1f,(9-e.p.y)/17);
     // Translucent dark chip used for every small readout.
     void Chip(float x,float y,float w,float h,float alpha=.55f)=>RectAt(x,y,w,h,Deep,alpha,h/2);
-    void Home(){
-        RectAt(0,0,720,H,Deep,.42f);
-        float y=Max(top+20,H*.12f);
-        Panel(70,y,580,300,0x102347,Trim,34);
-        Text("最 后 的 领 主",70,y+44,580,100,72,Gold);
-        Text("L A S T    L O R D",70,y+142,580,46,28);
-        RectAt(200,y+200,320,3,Gold,.7f);
-        Text("试玩关卡  ·  英雄等级 "+(rank+1)+"  ·  永久伤害 +"+5*rank+"%",70,y+214,580,48,22,Dim);
-        Panel(110,MenuY,500,112,0x1C6E3A,Gold,30);
-        Text(Siege.Names[0],138,MenuY+8,300,60,40,White,TextAnchor.MiddleLeft);
-        Text("十波守城  ·  第五波精英  ·  第十波首领",140,MenuY+62,440,38,20,0xD8F5C8,TextAnchor.MiddleLeft);
-        Text("出战 ›",440,MenuY,150,112,34,Gold);
-        Text("移动领主  ·  捡金币建塔  ·  守住城池",0,MenuY+140,720,44,21);
-        Text("单关试玩版  ·  不含任何付费内容",0,bottom-70,720,50,20,Dim);
-    }
     // The plots themselves are drawn on the ground (Frontier.Plots); here go their prices, the
     // caption over the hero while she builds, and edge pointers to plots off screen.
     void Marker(int i,int near){
@@ -227,13 +212,18 @@ public partial class Frontier {
         }
         bool pause=mode==ScreenMode.Pause,win=game.phase==Siege.Phase.Won;
         Panel(80,Mid-254,560,pause?600:520);
-        Text(pause?"暂停守城":win?"峡谷守住了！":"城门失守",80,Mid-236,560,84,48,Gold);
-        Text(Siege.Names[game.map]+"   ·   第 "+game.wave+" 波   ·   击杀 "+game.kills,80,Mid-150,560,49,25);
+        string where=Campaign.Stages[stage].name;
+        if(win){
+            string got="";for(int n=0;n<3;n++)got+=n<earned?"★":"☆";
+            Text(got,80,Mid-330,560,84,64,Gold);
+        }
+        Text(pause?"暂停守城":win?where+"守住了！":"城门失守",80,Mid-236,560,84,46,Gold);
+        Text("第 "+(stage+1)+" 关  ·  第 "+game.wave+" 波  ·  击杀 "+game.kills,80,Mid-150,560,49,25);
         Text(pause?"走到塔位或塔旁可建造升级，站在城池旁上修城":win?"英雄等级 "+(rank+1)+"   ·   永久伤害 +"+(5*rank)+"%":"开局先建箭塔，再去远处的金矿",80,Mid-102,560,48,22,Dim);
-        Button(pause?"继续守城":win?"再战一局":"重试本关",127,Mid-24,466,84,true);
-        Button(pause?"重新开始":"返回主页",127,Mid+74,466,78);
+        Button(pause?"继续守城":win?"继续征程":"重试本关",127,Mid-24,466,84,true);
+        Button(pause?"重新开始":win?"再战一局":"返回地图",127,Mid+74,466,78);
         if(pause){
-            Button("返回主页",127,Mid+166,466,78);
+            Button("返回地图",127,Mid+166,466,78);
             Text(sound?"音效   开":"音效   关",210,Mid+254,300,68,23,Dim);
         }
     }
@@ -241,7 +231,7 @@ public partial class Frontier {
         if(Event.current.type!=EventType.Repaint)return;
         if(label==null)label=new GUIStyle{font=font,wordWrap=false};
         GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
-        if(mode==ScreenMode.Home){Home();return;}
+        if(Meta){MetaGUI();return;}
         World();TopBar();SkillBar();
         if(!Active)Modal();
     }
